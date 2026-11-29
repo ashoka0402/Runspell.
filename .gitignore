@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 .trigger/
 .preview/
+.phase0/
 playwright-report/
 test-results/
 __pycache__/

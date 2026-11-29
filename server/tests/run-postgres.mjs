@@ -57,6 +57,7 @@ try {
     '-f', 'server/migrations/006_identity_lookup.sql',
     '-f', 'server/migrations/007_scoped_generation_ids.sql',
     '-f', 'server/migrations/008_connection_records.sql',
+    '-f', 'server/migrations/009_mock_cancellation.sql',
     '-f', 'server/tests/workspace-isolation.sql',
   ]);
   run(process.execPath, ['--import', 'tsx', '--test', 'server/tests/workflows-api.test.ts', 'server/tests/planner-api.test.ts',

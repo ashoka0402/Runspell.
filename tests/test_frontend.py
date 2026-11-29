@@ -114,6 +114,11 @@ class FrontendIntegrationTests(unittest.TestCase):
         self.assertEqual(scripts, ["./workflow.js", "./workflow-prompt.js", "./clerk-history.js", "./recorder.js", "./dashboard-pages.js", "./app.js"])
         self.assertTrue(any(attrs.get("id") == "app" for _, attrs in page.elements))
 
+    def test_workspace_labels_sample_and_simulated_activity(self):
+        script = (ROOT / "app/app.js").read_text(encoding="utf-8")
+        self.assertIn('class="preview-notice" aria-label="Preview status"', script)
+        self.assertIn("sample data and simulations, not live activity", script)
+
 
 if __name__ == "__main__":
     unittest.main()

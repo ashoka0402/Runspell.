@@ -1,9 +1,13 @@
 import { actionRegistry, compileWorkflow, WorkflowSchema, type ActionType } from '../../shared/index.js';
+import { performance } from 'node:perf_hooks';
 
 type MockStep = {
   nodeId: string;
   actionType: string;
   outcome: 'simulated' | 'skipped';
+  status: 'succeeded' | 'skipped';
+  attempt: 1;
+  durationMs: number;
   output?: Record<string, unknown>;
 };
 
@@ -15,7 +19,12 @@ const simulatedOutputs = {
   'api.request': { status: 200, externalId: 'mock-notification' },
 } satisfies Record<Exclude<ActionType, 'condition.compare'>, Record<string, unknown>>;
 
-export function executeMockWorkflow(input: unknown): { evidence: 'simulated'; steps: MockStep[] } {
+export function executeMockWorkflow(input: unknown): {
+  evidence: 'simulated';
+  steps: MockStep[];
+  metrics: { durationMs: number; attemptCount: 1; stepCount: number; simulatedStepCount: number; skippedStepCount: number };
+} {
+  const executionStartedAt = performance.now();
   const snapshot = WorkflowSchema.parse(input);
   // Revalidate the activated graph for simulation. No destination is contacted.
   const allowedOrigins = new Set<string>();
@@ -34,10 +43,11 @@ export function executeMockWorkflow(input: unknown): { evidence: 'simulated'; st
     const node = nodes.get(nodeId)!;
     const actionType = node.actionType as ActionType;
     if (!reachable.has(nodeId)) {
-      steps.push({ nodeId, actionType, outcome: 'skipped' });
+      steps.push({ nodeId, actionType, outcome: 'skipped', status: 'skipped', attempt: 1, durationMs: 0 });
       continue;
     }
 
+    const stepStartedAt = performance.now();
     const inputs = Object.fromEntries(Object.entries(node.inputs).map(([field, binding]) => [
       field, binding.kind === 'literal' ? binding.value : outputs.get(binding.nodeId)?.[binding.field],
     ]));
@@ -53,7 +63,10 @@ export function executeMockWorkflow(input: unknown): { evidence: 'simulated'; st
       output = action.output.parse(simulatedOutputs[actionType]);
     }
     outputs.set(nodeId, output);
-    steps.push({ nodeId, actionType, outcome: 'simulated', output });
+    steps.push({
+      nodeId, actionType, outcome: 'simulated', status: 'succeeded', attempt: 1,
+      durationMs: Math.round(performance.now() - stepStartedAt), output,
+    });
 
     for (const edge of workflow.edges) {
       if (edge.source === nodeId && (edge.branch === undefined || edge.branch === String(output.result))) {
@@ -62,5 +75,15 @@ export function executeMockWorkflow(input: unknown): { evidence: 'simulated'; st
     }
   }
 
-  return { evidence: 'simulated', steps };
+  const simulatedStepCount = steps.filter(({ outcome }) => outcome === 'simulated').length;
+  return {
+    evidence: 'simulated', steps,
+    metrics: {
+      durationMs: Math.round(performance.now() - executionStartedAt),
+      attemptCount: 1,
+      stepCount: steps.length,
+      simulatedStepCount,
+      skippedStepCount: steps.length - simulatedStepCount,
+    },
+  };
 }

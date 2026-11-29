@@ -1,5 +1,5 @@
 const receiptLimit = 128 * 1024;
-const receiptStatuses = { accepted: 'Accepted', succeeded: 'Succeeded', failed: 'Failed' };
+const receiptStatuses = { accepted: 'Accepted', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled' };
 
 function flightRecorderPage() {
   return `<section id="flight-recorder" class="card wide-card">
@@ -28,20 +28,32 @@ function isFlightReceipt(receipt) {
   const [first] = receipt.timeline;
   if (first?.kind !== 'accepted' || first.at !== receipt.acceptedAt) return false;
   if (receipt.status === 'accepted') {
-    return receipt.evidence === 'pending' && receipt.finishedAt === null && receipt.timeline.length === 1 && receipt.failureCode === undefined;
+    return receipt.evidence === 'pending' && receipt.finishedAt === null && receipt.timeline.length === 1 &&
+      receipt.failureCode === undefined && receipt.metrics === undefined;
   }
 
   const last = receipt.timeline.at(-1);
   if (receipt.evidence !== 'simulated' || !instant(receipt.finishedAt) || Date.parse(receipt.finishedAt) < Date.parse(receipt.acceptedAt) ||
       last?.kind !== 'finished' || last.at !== receipt.finishedAt || last.status !== receipt.status) return false;
-  if (receipt.failureCode !== undefined && (receipt.status !== 'failed' ||
-      !['INVALID_MOCK_WORKFLOW', 'MOCK_RUN_FAILED'].includes(receipt.failureCode))) return false;
+  const validFailure = ['INVALID_MOCK_WORKFLOW', 'MOCK_RUN_FAILED'].includes(receipt.failureCode);
+  if ((receipt.status === 'failed') !== validFailure) return false;
+  if (receipt.status !== 'succeeded' && (receipt.metrics !== undefined || receipt.timeline.length !== 2)) return false;
 
-  return receipt.timeline.slice(1, -1).every((entry) => entry?.kind === 'step' && identifier(entry.nodeId) &&
+  const steps = receipt.timeline.slice(1, -1);
+  if (!steps.every((entry) => entry?.kind === 'step' && identifier(entry.nodeId) &&
     typeof entry.actionType === 'string' && /^[a-z]+\.[a-z_]+$/.test(entry.actionType) && entry.actionType.length <= 64 &&
     ['simulated', 'skipped'].includes(entry.outcome) && Array.isArray(entry.outputFields) &&
     entry.outputFields.length <= 20 && entry.outputFields.every(field) &&
-    (entry.outcome !== 'skipped' || entry.outputFields.length === 0));
+    (entry.outcome !== 'skipped' || entry.outputFields.length === 0))) return false;
+  if (receipt.metrics !== undefined) {
+    const metrics = receipt.metrics;
+    if (!metrics || !integer(metrics.durationMs, 0) || metrics.attemptCount !== 1 ||
+        metrics.stepCount !== steps.length || !integer(metrics.simulatedStepCount, 0) ||
+        !integer(metrics.skippedStepCount, 0) || metrics.simulatedStepCount + metrics.skippedStepCount !== steps.length) return false;
+    if (!steps.every((entry) => entry.attempt === 1 && integer(entry.durationMs, 0) &&
+        entry.status === (entry.outcome === 'skipped' ? 'skipped' : 'succeeded'))) return false;
+  }
+  return true;
 }
 
 function showFlightReceipt(container, receipt) {
@@ -62,6 +74,10 @@ function showFlightReceipt(container, receipt) {
     ['Evidence', receipt.evidence === 'simulated' ? 'Simulated' : 'Pending'],
     ['External outcome', 'No external action attempted'],
   ];
+  if (receipt.metrics) pairs.push(
+    ['Mock duration', `${receipt.metrics.durationMs} ms`],
+    ['Attempts', String(receipt.metrics.attemptCount)],
+  );
   if (receipt.failureCode) pairs.push(['Failure', receipt.failureCode]);
   for (const [label, value] of pairs) {
     const field = element('div');
@@ -78,6 +94,7 @@ function showFlightReceipt(container, receipt) {
     if (entry.kind === 'step') {
       item.append(element('strong', entry.actionType), element('span', entry.nodeId),
         element('span', entry.outcome === 'skipped' ? 'Skipped' : 'Simulated'));
+      if (receipt.metrics) item.append(element('small', `Attempt ${entry.attempt} · ${entry.durationMs} ms`));
       if (entry.outputFields.length) item.append(element('small', `Output fields: ${entry.outputFields.join(', ')}`));
     } else {
       const time = element('time', new Date(entry.at).toLocaleString());

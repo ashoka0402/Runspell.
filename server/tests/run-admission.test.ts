@@ -12,7 +12,7 @@ type Run = {
   id: string;
   workflowId: string;
   workflowVersionId: string;
-  status: 'accepted';
+  status: 'accepted' | 'succeeded' | 'failed' | 'cancelled';
   mode: 'mock';
   createdAt: string;
 };
@@ -21,7 +21,8 @@ type MockReceipt = Omit<Run, 'status'> & {
   finishedAt: string;
   result: {
     evidence: string;
-    steps: { nodeId: string; actionType: string; outcome: string; output?: Record<string, unknown> }[];
+    steps: { nodeId: string; actionType: string; outcome: string; status: string; attempt: number; durationMs: number; output?: Record<string, unknown> }[];
+    metrics: { durationMs: number; attemptCount: number; stepCount: number; simulatedStepCount: number; skippedStepCount: number };
   };
 };
 
@@ -113,6 +114,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     payload: { mode: 'validate', expectedRevision: 0 },
   });
   assert.equal(validation.statusCode, 200, validation.body);
+  assert.match(String(validation.headers['server-timing']), /^app;dur=\d+\.\d$/);
   const evidence = validation.json();
   assert.equal(evidence.evidence, 'validation_only');
   assert.equal(evidence.externalOutcome, 'not_attempted');
@@ -218,6 +220,43 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
   const latestRun = fresh.json<Run>();
   assert.equal(latestRun.workflowVersionId, v2.id);
 
+  const cancelCandidateResponse = await admit(workflowId, 'cancel-before-dispatch');
+  assert.equal(cancelCandidateResponse.statusCode, 202, cancelCandidateResponse.body);
+  const cancelCandidate = cancelCandidateResponse.json<Run>();
+  const cancelPath = `${workspacePath(workspaceA)}/runs/${cancelCandidate.id}/cancel`;
+  const forbiddenCancellation = await app.inject({
+    method: 'POST', url: cancelPath, headers: viewer, payload: { mode: 'mock' },
+  });
+  assert.equal(forbiddenCancellation.statusCode, 403, forbiddenCancellation.body);
+  const cancelled = await app.inject({
+    method: 'POST', url: cancelPath, headers: editor, payload: { mode: 'mock' },
+  });
+  assert.equal(cancelled.statusCode, 200, cancelled.body);
+  assert.equal(cancelled.json<Run>().status, 'cancelled');
+  const duplicateCancellation = await app.inject({
+    method: 'POST', url: cancelPath, headers: editor, payload: { mode: 'mock' },
+  });
+  assert.equal(duplicateCancellation.statusCode, 200, duplicateCancellation.body);
+  assert.equal(duplicateCancellation.json<Run>().status, 'cancelled');
+  const cancelledEvidence = await app.inject({ method: 'GET', url: `${workspacePath(workspaceA)}/runs/${cancelCandidate.id}/evidence`, headers: viewer });
+  assert.equal(cancelledEvidence.statusCode, 200, cancelledEvidence.body);
+  assert.deepEqual(cancelledEvidence.json(), {
+    schemaVersion: 1,
+    runId: cancelCandidate.id,
+    workflowId,
+    workflowVersion: { id: v2.id, number: v2.versionNumber, draftRevision: v2.draftRevision },
+    mode: 'mock',
+    status: 'cancelled',
+    evidence: 'simulated',
+    externalOutcome: 'not_attempted',
+    acceptedAt: cancelCandidate.createdAt,
+    finishedAt: cancelled.json<{ finishedAt: string }>().finishedAt,
+    timeline: [
+      { kind: 'accepted', at: cancelCandidate.createdAt },
+      { kind: 'finished', at: cancelled.json<{ finishedAt: string }>().finishedAt, status: 'cancelled' },
+    ],
+  });
+
   const readPath = `${workspacePath(workspaceA)}/runs/${initialRun.id}`;
   const read = await app.inject({ method: 'GET', url: readPath, headers: viewer });
   assert.equal(read.statusCode, 200, read.body);
@@ -263,7 +302,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     [workspaceA],
   );
   assert.deepEqual(new Map(outbox.rows.map(({ id, count }) => [id, count])),
-    new Map([[initialRun.id, 1], [pinnedRun.id, 1], [latestRun.id, 1]]));
+    new Map([[initialRun.id, 1], [pinnedRun.id, 1], [latestRun.id, 1], [cancelCandidate.id, 0]]));
 
   const abandonedWorker = await workerPool.connect();
   let abandonedRunId: string;
@@ -298,6 +337,10 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
   assert.deepEqual(pending.rows, [{ run_id: remaining[0].id }]);
   assert.deepEqual(await dispatchNextMockRun(workerPool), { id: remaining[0].id, status: 'succeeded' });
   assert.equal(await dispatchNextMockRun(workerPool), null);
+  const completedCancellation = await app.inject({
+    method: 'POST', url: `${workspacePath(workspaceA)}/runs/${initialRun.id}/cancel`, headers: editor, payload: { mode: 'mock' },
+  });
+  assert.equal(completedCancellation.statusCode, 409, completedCancellation.body);
   const drained = await admin.query(
     'SELECT 1 FROM runspell.dispatch_outbox AS outbox JOIN runspell.runs AS runs ON runs.id = outbox.run_id WHERE runs.workspace_id = $1',
     [workspaceA],
@@ -321,7 +364,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     assert.equal(recorder.statusCode, 200, recorder.body);
     assert.match(String(recorder.headers['cache-control']), /\bno-store\b/);
     assert.doesNotMatch(recorder.body, /MOCK-INV-001|mock-artifact|mock-notification|https?:\/\/|:\s*64000\b/);
-    const record = recorder.json<{ timeline: { kind: string; outputFields?: string[] }[] }>();
+    const record = recorder.json<{ metrics: MockReceipt['result']['metrics']; timeline: { kind: string; outputFields?: string[] }[] }>();
     const version = run.id === latestRun.id ? v2 : v1;
     assert.deepEqual({
       ...record,
@@ -341,10 +384,12 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
       externalOutcome: 'not_attempted',
       acceptedAt: run.createdAt,
       finishedAt: receipt.finishedAt,
+      metrics: receipt.result.metrics,
       timeline: [
         { kind: 'accepted', at: run.createdAt },
-        ...receipt.result.steps.map(({ nodeId, actionType, outcome, output }) => ({
-          kind: 'step', nodeId, actionType, outcome, outputFields: Object.keys(output ?? {}).sort(),
+        ...receipt.result.steps.map(({ nodeId, actionType, outcome, status, attempt, durationMs, output }) => ({
+          kind: 'step', nodeId, actionType, outcome, status, attempt, durationMs,
+          outputFields: Object.keys(output ?? {}).sort(),
         })),
         { kind: 'finished', at: receipt.finishedAt, status: 'succeeded' },
       ],

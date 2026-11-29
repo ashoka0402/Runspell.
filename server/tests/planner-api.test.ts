@@ -16,6 +16,7 @@ type Generation = {
   connectionRequirements?: Array<{ kind: string }>;
   message?: string;
   usage?: { inputTokens: number; outputTokens: number; totalTokens: number };
+  metrics?: { durationMs: number; estimatedCostUsd: null };
 };
 
 const { id: _fixtureId, workspaceId: _fixtureWorkspaceId, ...definition } = invoiceWorkflow;
@@ -113,6 +114,9 @@ test('planner persists workspace-scoped drafts and applies only explicitly revie
   assert.equal(generation.status, 'ready');
   assert.deepEqual(generation.assumptions, assumptions);
   assert.deepEqual(generation.usage, usage);
+  assert.ok(generation.metrics);
+  assert.equal(generation.metrics.estimatedCostUsd, null);
+  assert.ok(Number.isInteger(generation.metrics.durationMs) && generation.metrics.durationMs >= 0);
   assert.ok(generation.connectionRequirements?.some(({ kind }) => kind === 'browser'));
   assert.ok(generation.draft);
   const draft = generation.draft;
@@ -125,6 +129,7 @@ test('planner persists workspace-scoped drafts and applies only explicitly revie
   const record = await app.inject({ method: 'GET', url: generationPath, headers: owner });
   assert.equal(record.statusCode, 200, record.body);
   assert.deepEqual(record.json<Generation>().usage, usage);
+  assert.deepEqual(record.json<Generation>().metrics, generation.metrics);
   assert.doesNotMatch(record.body, /4fec1932/);
   const stored = await admin.query<{ data: string }>(
     'SELECT to_jsonb(g)::text AS data FROM runspell.ai_generations g WHERE g.id = $1', [generation.id],

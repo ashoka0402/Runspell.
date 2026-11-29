@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -29,7 +30,7 @@ const runCollection = '/api/v1/workspaces/:wid/runs';
 const runRoute = `${runCollection}/:runId`;
 const runPath = workspacePath.extend({ runId: uuid });
 const runListQuery = listQuery.extend({
-  status: z.enum(['accepted', 'succeeded', 'failed']).optional(),
+  status: z.enum(['accepted', 'succeeded', 'failed', 'cancelled']).optional(),
   limit: z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/).transform(Number).optional(),
 });
 const generationWindow = "interval '2 minutes'";
@@ -44,7 +45,7 @@ type RunSummary = {
   id: string;
   workflowId: string;
   workflowVersionId: string;
-  status: 'accepted' | 'succeeded' | 'failed';
+  status: 'accepted' | 'succeeded' | 'failed' | 'cancelled';
   mode: 'mock';
   createdAt: Date;
   finishedAt: Date | null;
@@ -57,7 +58,10 @@ type Outcome = (
   { status: 'ready'; assumptions: string[]; connectionRequirements: ReturnType<typeof compileWorkflow>['connectionRequirements'] }
     & ({ draft: Draft } | { proposal: Proposal }) |
   { status: 'clarification' | 'unsupported' | 'failed'; message: string }
-) & { usage?: PlannerResult['usage'] };
+) & {
+  usage?: PlannerResult['usage'];
+  metrics: { durationMs: number; estimatedCostUsd: null };
+};
 type GenerationRow = { result: Outcome | null; expired: boolean; workflowId: string | null; requestedBy: string };
 type Options = {
   pool: Pool;
@@ -98,6 +102,15 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     connections: [],
   });
   const app = Fastify({ bodyLimit: 256 * 1024 });
+  const requestStartedAt = new WeakMap<FastifyRequest, number>();
+  app.addHook('onRequest', async (request) => {
+    requestStartedAt.set(request, performance.now());
+  });
+  app.addHook('onSend', async (request, reply, payload) => {
+    const startedAt = requestStartedAt.get(request);
+    if (startedAt !== undefined) reply.header('Server-Timing', `app;dur=${(performance.now() - startedAt).toFixed(1)}`);
+    return payload;
+  });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) return reply.code(error.status).send({ code: error.code });
@@ -317,6 +330,19 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     return inWorkspace(request, wid, false, (client) => readRun(client, wid, runId));
   });
 
+  app.post(`${runRoute}/cancel`, async (request) => {
+    const { wid, runId } = parse(runPath, request.params, 400, 'INVALID_PATH');
+    return inWorkspace(request, wid, true, async (client) => {
+      parse(mockBody, request.body, 422, 'INVALID_CANCEL_MODE');
+      await readRun(client, wid, runId);
+      const result = await client.query<{ cancelled: boolean }>(
+        'SELECT runspell.cancel_mock_run($1, $2) AS cancelled', [wid, runId],
+      );
+      if (!result.rows[0]?.cancelled) throw new ApiError(409, 'MOCK_RUN_NOT_CANCELLABLE');
+      return readRun(client, wid, runId);
+    });
+  });
+
   async function recordedRun(client: PoolClient, wid: string, runId: string) {
     const run = await readRun(client, wid, runId);
     const result = await client.query<{ id: string; number: number; draftRevision: number | null }>(
@@ -403,6 +429,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
 
     let answer: z.infer<typeof plannerOutput> | undefined;
     let usage: PlannerResult['usage'];
+    const providerStartedAt = performance.now();
     try {
       const response = await planner!(plannerInput(prompt, policy.allowedOrigins, current?.definition));
       usage = response.usage;
@@ -411,6 +438,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     } catch {
       // Store a sanitized outcome without retaining prompt text or provider errors.
     }
+    const metrics = { durationMs: Math.round(performance.now() - providerStartedAt), estimatedCostUsd: null } as const;
     const draftId = current?.id ?? randomUUID();
     let candidate: ReturnType<typeof validateDefinition> | undefined;
     if (answer?.status === 'candidate') {
@@ -427,14 +455,14 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
       let outcome: Outcome;
       if (answer?.status === 'candidate' && candidate) {
         const { workflow, connectionRequirements } = candidate;
-        const details = { status: 'ready' as const, assumptions: answer.assumptions, connectionRequirements, usage };
+        const details = { status: 'ready' as const, assumptions: answer.assumptions, connectionRequirements, usage, metrics };
         outcome = current
           ? { ...details, proposal: { workflowId: current.id, expectedRevision: current.revision, definition: workflow } }
           : { ...details, draft: await insertDraft(client, wid, draftId, workflow) };
       } else if (answer && answer.status !== 'candidate') {
-        outcome = { ...answer, usage };
+        outcome = { ...answer, usage, metrics };
       } else {
-        outcome = { status: 'failed', message: 'The planner did not produce a usable result.', usage };
+        outcome = { status: 'failed', message: 'The planner did not produce a usable result.', usage, metrics };
       }
       const updated = await client.query(
         `UPDATE runspell.ai_generations SET result = $3 WHERE workspace_id = $1 AND id = $2
