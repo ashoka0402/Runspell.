@@ -1,5 +1,7 @@
 # Phase 0 Manual Work
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 Most Phase 0 work is automated in the repository. Complete only the external steps below; never paste keys, tokens, database passwords, or private test output into Git, issues, or screenshots.
 
 ## 1. Run the full local baseline

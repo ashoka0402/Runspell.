@@ -12,17 +12,19 @@ export function registerTriggerRoutes(app:FastifyInstance,options:RuntimeOptions
  app.post(root,async(request,reply)=>{
   const {wid}=z.object({wid:z.uuid()}).parse(request.params);
   const body=z.discriminatedUnion('kind',[
-   z.strictObject({workflowId:z.uuid(),kind:z.enum(['github','webhook']),secret:z.string().min(32).max(512)}),
-   z.strictObject({workflowId:z.uuid(),kind:z.literal('schedule'),cron:z.string().min(5).max(100),timezone:z.string().default('Asia/Kolkata').refine(value=>{try{new Intl.DateTimeFormat('en',{timeZone:value});return true;}catch{return false;}}),overlap:z.literal('skip').default('skip')}),
+   z.strictObject({workflowId:z.uuid(),versionId:z.uuid().optional(),kind:z.enum(['github','webhook']),secret:z.string().min(32).max(512)}),
+   z.strictObject({workflowId:z.uuid(),versionId:z.uuid().optional(),kind:z.literal('schedule'),cron:z.string().min(5).max(100),timezone:z.string().default('Asia/Kolkata').refine(value=>{try{new Intl.DateTimeFormat('en',{timeZone:value});return true;}catch{return false;}}),overlap:z.literal('skip').default('skip')}),
   ]).parse(request.body);
   if(!options.liveEnabled||!options.encryptionKey||!options.webhookPool)return reply.code(503).send({code:'LIVE_ACCEPTANCE_GATE_BLOCKED'});
   const id=randomUUID();const key=options.encryptionKey;
   const created=await options.inWorkspace(request,wid,true,async(client,actor)=>{
-   const workflow=await client.query('SELECT id FROM runspell.workflows WHERE workspace_id=$1 AND id=$2 AND active_runtime_version_id IS NOT NULL',[wid,body.workflowId]);if(!workflow.rowCount)return false;
+   const workflow=(await client.query<{active_runtime_version_id:string|null}>('SELECT active_runtime_version_id FROM runspell.workflows WHERE workspace_id=$1 AND id=$2 FOR SHARE',[wid,body.workflowId])).rows[0];
+   if(!workflow?.active_runtime_version_id)return 'LIVE_VERSION_NOT_ACTIVE';
+   if(body.versionId&&body.versionId!==workflow.active_runtime_version_id)return 'ACTIVE_VERSION_CHANGED';
    const config=body.kind==='schedule'?{cron:body.cron,timezone:body.timezone,overlap:body.overlap}:{};
-   await client.query('INSERT INTO runspell.runtime_triggers(id,workspace_id,workflow_id,actor_id,kind,envelope,configuration,enabled)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,wid,body.workflowId,actor,body.kind,'secret' in body?sealCredential(body.secret,key,wid,id):null,config,body.kind!=='schedule']);return true;
+   await client.query('INSERT INTO runspell.runtime_triggers(id,workspace_id,workflow_id,actor_id,kind,envelope,configuration,enabled)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,wid,body.workflowId,actor,body.kind,'secret' in body?sealCredential(body.secret,key,wid,id):null,config,body.kind!=='schedule']);return null;
   });
-  if(!created)return reply.code(409).send({code:'LIVE_VERSION_NOT_ACTIVE'});
+  if(created)return reply.code(409).send({code:created});
   if(body.kind==='schedule'){
    try{const schedule=await schedules.create({task:'runspell-scheduled-workflow',cron:body.cron,timezone:body.timezone,externalId:id,deduplicationKey:id});
     try{await options.inWorkspace(request,wid,true,async client=>{await client.query('UPDATE runspell.runtime_triggers SET provider_id=$3,enabled=true,next_run=$4 WHERE workspace_id=$1 AND id=$2',[wid,id,schedule.id,schedule.nextRun??null]);});}

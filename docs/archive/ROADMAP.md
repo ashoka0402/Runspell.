@@ -1,5 +1,7 @@
 # Runspell product and engineering roadmap
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 Updated 27 November 2026. The Runspell rebrand, M0 offline work, and the M1 prototype are verified locally. M2–M5 are in progress. The M0 live provider gate remains pending.
 
 ## 1. Purpose and source documents
@@ -220,9 +222,9 @@ For each implemented slice:
 | Work | Status | Evidence |
 | --- | --- | --- |
 | Static preview | Implemented | Landing page and workspace with simulated runs and browser-local drafts |
-| M0 offline contracts and canvas | Verified | Shared workflow schemas, action registry, invoice fixture, event replay, and isolated React Flow/GSAP lab. See [M0 evidence](docs/M0.md) |
+| M0 offline contracts and canvas | Verified | Shared workflow schemas, action registry, invoice fixture, event replay, and isolated React Flow/GSAP lab. See [M0 evidence](../M0.md) |
 | M0 live feasibility | Pending authorization | A live Trigger.dev, Steel, and Playwright spike must verify login, session cleanup, viewer access, network controls, and usage |
-| M1 offline authoring | Verified | Fixture-based Prompt Studio with editable nodes, reviewed mock revisions, validation, explicit import, interruption recovery, and browser-local persistence. See [M1 evidence](docs/M1.md) |
+| M1 offline authoring | Verified | Fixture-based Prompt Studio with editable nodes, reviewed mock revisions, validation, explicit import, interruption recovery, and browser-local persistence. See [M1 evidence](../M1.md) |
 | Runspell rebrand | Verified locally | Landing and workspace branding, page metadata, and package metadata use Runspell. Existing routes, animations, and local draft keys are retained |
 | M2 workspace and workflow schema | Verified locally | PostgreSQL 18 migration covers identities, memberships, draft storage, version records, and workspace access policies. See the [backend plan](BACKEND_PLAN.md#15-development-deployment-and-recovery) |
 | M2 Fastify draft API | Verified locally | PostgreSQL-backed list, create, read, and revision-checked replacement routes use shared validation and workspace policies. HTTP tests inject verified identities |

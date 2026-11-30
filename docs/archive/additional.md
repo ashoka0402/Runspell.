@@ -1,5 +1,7 @@
 # Runspell — Revised Product and Engineering Roadmap
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 ## 1. Product renaming
 
 Rename the entire product from **Relay** to **Runspell**.

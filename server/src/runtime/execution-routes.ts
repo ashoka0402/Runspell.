@@ -25,9 +25,9 @@ export function registerExecutionRoutes(app:FastifyInstance,options:RuntimeOptio
     catch{return reply.code(404).send({code:'ARTIFACT_NOT_FOUND'});}
   });});
   app.get(`${root}/runs/:id/receipt`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,false,async client=>{
-    const run=(await client.query('SELECT id,workflow_id,version_id,mode,source,status,created_at,definition FROM runspell.runtime_runs WHERE workspace_id=$1 AND id=$2',[wid,id])).rows[0];
+    const run=(await client.query('SELECT id,workflow_id,version_id,mode,source,status,created_at,diagnostic_code,definition FROM runspell.runtime_runs WHERE workspace_id=$1 AND id=$2',[wid,id])).rows[0];
     if(!run)return reply.code(404).send({code:'RUN_NOT_FOUND'});
-    const steps=(await client.query('SELECT node_id,status,attempt,updated_at,duration_ms FROM runspell.runtime_steps WHERE workspace_id=$1 AND run_id=$2 ORDER BY updated_at,node_id',[wid,id])).rows;
+    const steps=(await client.query('SELECT node_id,status,attempt,updated_at,duration_ms,diagnostic_code FROM runspell.runtime_steps WHERE workspace_id=$1 AND run_id=$2 ORDER BY updated_at,node_id',[wid,id])).rows;
     const timeline=(await client.query('SELECT sequence,at,event FROM runspell.runtime_timeline WHERE workspace_id=$1 AND run_id=$2 ORDER BY sequence LIMIT 2000',[wid,id])).rows;
     const events = timeline.map(({ sequence, at, event }) => ({ ...event, sequence, at }));
     return reply.header('Cache-Control','private, no-store').header('Content-Disposition',`attachment; filename="run-${id}.json"`).send({schemaVersion:1,runId:id,mode:run.mode,run:{...run,definition:undefined},workflowDigest:createHash('sha256').update(canonicalWorkflow(run.definition)).digest('hex'),steps,timeline:events,evidence:run.status==='succeeded'?'observed':run.status==='needs_attention'?'unknown':'pending',externalOutcome:run.status==='needs_attention'?'unknown':'not_independently_verified'});
@@ -58,22 +58,36 @@ export function registerExecutionRoutes(app:FastifyInstance,options:RuntimeOptio
   });
   app.post(`${root}/workflows/:id/runs`,async(request,reply)=>{
     const {wid,id}=path.parse(request.params);const key=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).parse(request.headers['idempotency-key']);
-    const {inputs}=z.strictObject({inputs:z.record(z.string(),z.json()).default({})}).parse(request.body??{});
+    const {inputs,versionId,mode}=z.strictObject({
+      inputs:z.record(z.string(),z.json()).default({}),versionId:z.uuid().optional(),mode:z.literal('read_only').optional(),
+    }).parse(request.body??{});
     if(!options.liveEnabled||!options.dispatch)return reply.code(503).send({code:'LIVE_ACCEPTANCE_GATE_BLOCKED'});
     const run=await options.inWorkspace(request,wid,true,async(client,actor)=>{
-      const existing=await client.query<{id:string;status:string}>('SELECT id,status FROM runspell.runtime_runs WHERE workspace_id=$1 AND workflow_id=$2 AND actor_id=$3 AND idempotency_key=$4',[wid,id,actor,key]);
-      if(existing.rows[0])return existing.rows[0];
+      const existing=await client.query<{id:string;status:string;version_id:string;mode:string}>('SELECT id,status,version_id,mode FROM runspell.runtime_runs WHERE workspace_id=$1 AND workflow_id=$2 AND actor_id=$3 AND idempotency_key=$4',[wid,id,actor,key]);
+      if(existing.rows[0]){
+        const {id:runId,status,version_id,mode:existingMode}=existing.rows[0];
+        if(versionId && versionId!==version_id)return 'version_changed' as const;
+        if(mode && mode!==existingMode)return 'read_only_required' as const;
+        return {id:runId,status};
+      }
       const version=(await client.query<{id:string;definition:Workflow;mode:string}>('SELECT v.id,v.definition,v.mode FROM runspell.workflows w JOIN runspell.runtime_versions v ON v.id=w.active_runtime_version_id AND v.workspace_id=w.workspace_id WHERE w.workspace_id=$1 AND w.id=$2 FOR UPDATE OF w',[wid,id])).rows[0];
       if(!version)return null;
+      if(versionId && versionId!==version.id)return 'version_changed' as const;
+      if(mode && mode!==version.mode)return 'read_only_required' as const;
       if(invalidTriggerInput(version.definition, inputs)) return 'invalid_inputs' as const;
-      const result=await client.query<{id:string;status:string}>('INSERT INTO runspell.runtime_runs(workspace_id,actor_id,workflow_id,definition,mode,source,idempotency_key,version_id,trigger_input) VALUES($1,$2,$3,$4,$5,\'manual\',$6,$7,$8) ON CONFLICT(workspace_id,workflow_id,actor_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id,status',[wid,actor,id,version.definition,version.mode,key,version.id,inputs]);
-      await client.query('INSERT INTO runspell.runtime_outbox(run_id,workspace_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[result.rows[0]!.id,wid]);return result.rows[0];
+      const result=await client.query<{id:string;status:string;version_id:string;mode:string}>('INSERT INTO runspell.runtime_runs(workspace_id,actor_id,workflow_id,definition,mode,source,idempotency_key,version_id,trigger_input) VALUES($1,$2,$3,$4,$5,\'manual\',$6,$7,$8) ON CONFLICT(workspace_id,workflow_id,actor_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key RETURNING id,status,version_id,mode',[wid,actor,id,version.definition,version.mode,key,version.id,inputs]);
+      const {id:runId,status,version_id,mode:runMode}=result.rows[0]!;
+      if(versionId && versionId!==version_id)return 'version_changed' as const;
+      if(mode && mode!==runMode)return 'read_only_required' as const;
+      await client.query('INSERT INTO runspell.runtime_outbox(run_id,workspace_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[runId,wid]);return {id:runId,status};
     });
     if(!run)return reply.code(409).send({code:'LIVE_VERSION_NOT_ACTIVE'});
+    if(run==='version_changed')return reply.code(409).send({code:'ACTIVE_VERSION_CHANGED'});
+    if(run==='read_only_required')return reply.code(409).send({code:'READ_ONLY_VERSION_REQUIRED'});
     if(run==='invalid_inputs')return reply.code(422).send({code:'INVALID_TRIGGER_INPUT'});
     try{await options.dispatch(run.id);}catch{/* Durable outbox remains pending; acceptance is not completion. */}
     return reply.code(202).send(run);
   });
-  app.get(`${root}/runs/:id`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,false,async client=>{const run=(await client.query('SELECT id,workflow_id,version_id,mode,source,status,cancel_requested,created_at,definition FROM runspell.runtime_runs WHERE workspace_id=$1 AND id=$2',[wid,id])).rows[0];if(!run)return reply.code(404).send({code:'RUN_NOT_FOUND'});const steps=(await client.query('SELECT node_id,status,attempt,updated_at,duration_ms FROM runspell.runtime_steps WHERE workspace_id=$1 AND run_id=$2 ORDER BY updated_at,node_id',[wid,id])).rows;const {definition,...summary}=run;return {...summary,steps,workflowDigest:createHash('sha256').update(canonicalWorkflow(definition)).digest('hex')};});});
+  app.get(`${root}/runs/:id`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,false,async client=>{const run=(await client.query('SELECT id,workflow_id,version_id,mode,source,status,cancel_requested,created_at,diagnostic_code,definition FROM runspell.runtime_runs WHERE workspace_id=$1 AND id=$2',[wid,id])).rows[0];if(!run)return reply.code(404).send({code:'RUN_NOT_FOUND'});const steps=(await client.query('SELECT node_id,status,attempt,updated_at,duration_ms,diagnostic_code FROM runspell.runtime_steps WHERE workspace_id=$1 AND run_id=$2 ORDER BY updated_at,node_id',[wid,id])).rows;const {definition,...summary}=run;return {...summary,steps,workflowDigest:createHash('sha256').update(canonicalWorkflow(definition)).digest('hex')};});});
   app.post(`${root}/runs/:id/cancel`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,true,async client=>{const run=await client.query('UPDATE runspell.runtime_runs SET cancel_requested=true,status=CASE WHEN status IN (\'accepted\',\'awaiting_approval\') THEN \'cancelled\' ELSE status END WHERE workspace_id=$1 AND id=$2 AND status IN (\'accepted\',\'running\',\'awaiting_approval\') RETURNING id,status',[wid,id]);return run.rows[0]??reply.code(409).send({code:'RUN_NOT_CANCELLABLE'});});});
 }

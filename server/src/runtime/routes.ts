@@ -6,7 +6,7 @@ import { registerExecutionRoutes } from './execution-routes.js';
 import { registerTriggerRoutes } from './triggers.js';
 
 export type InWorkspace = <T>(request: FastifyRequest, workspace: string, write: boolean, work: (client: PoolClient, actor: string) => Promise<T>) => Promise<T>;
-export type RuntimeOptions = { inWorkspace: InWorkspace; allowedOrigins: readonly string[]; encryptionKey?: Buffer; artifactDirectory?:string; approvedEmailRecipients?:string[]; liveEnabled?: boolean; webhookPool?:import('pg').Pool; dispatch?: (runId:string,key?:string)=>Promise<void> };
+export type RuntimeOptions = { inWorkspace: InWorkspace; allowedOrigins: readonly string[]; encryptionKey?: Buffer; artifactDirectory?:string; approvedEmailRecipients?:string[]; liveEnabled?: boolean; webhookPool?:import('pg').Pool; dispatch?: (runId:string,key?:string)=>Promise<void>; verifyBrowser?: (origin: string, url: string, selector: string) => Promise<void> };
 export function registerRuntimeRoutes(app: FastifyInstance, options: RuntimeOptions) {
   registerExecutionRoutes(app,options);
   registerTriggerRoutes(app,options);
@@ -27,17 +27,22 @@ export function registerRuntimeRoutes(app: FastifyInstance, options: RuntimeOpti
   });
   app.post(`${route}/verify`, async (request, reply) => {
     const { wid,id } = path.parse(request.params);
-    const { url,controlledWrite,testEmail } = z.strictObject({ url: z.url(),controlledWrite:z.boolean().default(false),testEmail:z.strictObject({from:z.email(),to:z.email()}).optional() }).parse(request.body);
+    const { url,controlledWrite,testEmail,expectedSelector } = z.strictObject({ url: z.url(),controlledWrite:z.boolean().default(false),testEmail:z.strictObject({from:z.email(),to:z.email()}).optional(),expectedSelector:z.string().trim().min(1).max(256).optional() }).parse(request.body);
     if (!options.encryptionKey) return reply.code(503).send({ code: 'CREDENTIAL_ENCRYPTION_NOT_CONFIGURED' });
     const key = options.encryptionKey;
     return options.inWorkspace(request,wid,true,async client => {
-      const record = await client.query<{ origin: string; envelope: string }>('SELECT c.origin,s.envelope FROM runspell.connections c JOIN runspell.runtime_credentials s ON s.workspace_id=c.workspace_id AND s.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND c.kind=\'api\' AND c.revoked_at IS NULL FOR UPDATE OF c,s',[wid,id]);
+      const record = await client.query<{ origin: string; envelope: string; kind: 'browser' | 'api' }>('SELECT c.origin,c.kind,s.envelope FROM runspell.connections c JOIN runspell.runtime_credentials s ON s.workspace_id=c.workspace_id AND s.connection_id=c.id WHERE c.workspace_id=$1 AND c.id=$2 AND c.revoked_at IS NULL FOR UPDATE OF c,s',[wid,id]);
       const connection = record.rows[0];
       if (!connection) return reply.code(404).send({ code: 'CONNECTION_NOT_FOUND' });
       if (new URL(url).origin !== connection.origin || !options.allowedOrigins.includes(connection.origin)) return reply.code(422).send({ code: 'UNAPPROVED_ORIGIN' });
       try {
         const secret=openCredential(connection.envelope,key,wid,id);
-        if(url==='https://api.github.com/user'){
+        if(connection.kind==='browser'){
+          if(!options.liveEnabled||!options.verifyBrowser)return reply.code(503).send({code:'BROWSER_VERIFICATION_GATE_BLOCKED'});
+          if(!expectedSelector||controlledWrite||testEmail)return reply.code(422).send({code:'BROWSER_READ_ONLY_ASSERTION_REQUIRED'});
+          if(!z.strictObject({}).safeParse(JSON.parse(secret)).success)return reply.code(422).send({code:'MANAGED_BROWSER_PROFILE_NOT_QUALIFIED'});
+          await options.verifyBrowser(connection.origin,url,expectedSelector);
+        }else if(url==='https://api.github.com/user'){
           const response = await secureRequest(url,[connection.origin],{ headers: { Authorization: `Bearer ${secret}`, 'User-Agent':'Runspell', Accept:'application/vnd.github+json' } });
           if(response.status!==200)throw new Error('PROVIDER_REJECTED');
           z.object({login:z.string().min(1),id:z.number().int().positive()}).parse(JSON.parse(response.body));

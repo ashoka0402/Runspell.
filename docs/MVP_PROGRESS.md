@@ -1,6 +1,6 @@
 ﻿# MVP implementation evidence
 
-Updated 30 November 2026. The MVP is in local verification. Live release acceptance is open.
+Recorded 30 November 2026. Live release acceptance is open. See the [Codex plan](../IMPLEMENTATION_PLAN_CODEX.md) for current scope and sequencing.
 
 - The editor includes the node library, typed handles, edge insertion, context menus, history, layout worker, inspector, execution controls and receipt drawer. Authenticated drafting and explicit AI revision review use the workspace API.
 - The runtime includes encrypted connection credentials, immutable activation, a transactional outbox, signed ingress, schedule bindings, approval persistence and a restricted worker. Provider acceptance requires real evidence under approved account limits.
@@ -9,7 +9,7 @@ Updated 30 November 2026. The MVP is in local verification. Live release accepta
 - Node 24.22.3 verification passed type checking, the build, 85 unit tests, five Python frontend checks, ten PostgreSQL integration tests with isolation SQL, and all 25 browser tests. The editor also rebuilt successfully after the manual input controls changed.
 - In the latest editor benchmark, 10-, 25- and 50-node graphs loaded in 1,254, 2,158 and 1,551 ms. Selection samples ranged from 158 to 525 ms. These are browser-driver wall times from three selections per size. They do not establish isolated render latency or a production threshold.
 
-## Open acceptance gates
+## Open acceptance gates at this checkpoint
 
 - Verified free provider capacity and account protections, authorized reachable test destinations, Trigger.dev and Steel dispatch/cleanup, and profile and network isolation.
 - All three mandatory workflows against the approved providers, 20 live planner cases, external selected-node tests where supported, and remote GHOST acceptance.

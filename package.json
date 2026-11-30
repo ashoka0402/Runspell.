@@ -16,10 +16,12 @@
     "test:gemini-live": "node --env-file=.env --import tsx server/tests/gemini-live.ts",
     "test:browser": "playwright test",
     "api:local": "node --env-file-if-exists=.env --import tsx server/src/start-local.ts",
+    "check:local": "node --env-file-if-exists=.env --import tsx server/scripts/check-local.ts",
     "demo:local": "node --env-file-if-exists=.env --import tsx server/src/start-demo.ts",
     "db:local": "node --env-file-if-exists=.env --import tsx server/scripts/setup-local-db.mjs",
     "preview": "py scripts/preview.py",
     "backup:local": "node --env-file-if-exists=.env server/scripts/backup-local.mjs",
+    "alerts:check": "node --env-file-if-exists=.env server/scripts/check-alerts.mjs",
     "soak:api": "node --env-file-if-exists=.env server/scripts/soak.mjs"
   },
   "dependencies": {

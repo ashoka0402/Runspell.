@@ -1,6 +1,8 @@
 ﻿# Runspell continuation roadmap
 
-The approved [MVP implementation brief](MVP_IMPLEMENTATION_PLAN.md) remains the delivery scope. See the [implementation evidence](docs/MVP_PROGRESS.md) for current verification and blockers. Apply the [optimization roadmap](OPTIMIZATION_ROADMAP.md) at each gate.
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
+The approved [MVP implementation brief](MVP_IMPLEMENTATION_PLAN.md) remains the delivery scope. See the [implementation evidence](../MVP_PROGRESS.md) for current verification and blockers. Apply the [optimization roadmap](../../OPTIMIZATION_ROADMAP.md) at each gate.
 
 ## Finish MVP acceptance first
 

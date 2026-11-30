@@ -1,33 +1,36 @@
 ﻿import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow, useNodesState, useViewport, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type NodeProps, type EdgeProps, type Node, type Connection } from '@xyflow/react';
+import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow, useNodesState, useViewportStore, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type NodeProps, type EdgeProps, type Node, type Connection } from '@xyflow/react';
 import { loadEditorPreferences, saveEditorPreferences } from '../../studio/editor-preferences';
 import { gsap } from 'gsap';
 import { Box, Globe, GitBranch, Hand, Plug, Sparkles, Terminal, Play, Undo2, Redo2 } from 'lucide-react';
 import { NodeSchema, actionRegistry, type ActionType, type Workflow } from '../../shared/index';
 import type { ElkNode } from 'elkjs';
 import { invoiceWorkflow } from '../../fixtures/m0/invoice';
+import { compareGraph } from './authoring-draft';
+import type { RunEvidence } from './run-evidence';
 
 type Point = { x: number; y: number };
 type Graph = { workflow: Workflow; positions: Record<string, Point> };
-type Props = Graph & { generating?:boolean; replayStates?:Record<string,{status:string;durationMs?:number;attempt?:number}>; selectedId: string; select: (id: string) => void; change: (graph: Graph) => boolean; notify: (text: string) => void };
+type Props = Graph & { generating?:boolean; runEvidence?: RunEvidence; preview?: Pick<Workflow, 'nodes' | 'edges'> & {complete: boolean} | null; acceptedUndo?: Graph | null; selectedId: string; select: (id: string) => void; change: (graph: Graph) => boolean; notify: (text: string) => void };
 const categories = ['Triggers','Browser Automation','API Actions','AI Processing','Logic','Human Approvals','Integrations','Outputs'];
 function categoryOf(id:string) { const prefix=id.split('.')[0]; return prefix==='browser' ? 'Browser Automation' : ['api','http'].includes(prefix) ? 'API Actions' : prefix==='ai' ? 'AI Processing' : ['condition','data'].includes(prefix) ? 'Logic' : prefix==='human' ? 'Human Approvals' : prefix==='output' ? 'Outputs' : 'Integrations'; }
 const icons = { browser: Globe, api: Terminal, human: Hand, engine: GitBranch };
 const WorkflowNode = memo(function WorkflowNode({ data, selected }: NodeProps) {
-  const zoom = useViewport().zoom;
+  const detail = useViewportStore(state => state.transform[2] > 1.1 ? 2 : state.transform[2] > .5 ? 1 : 0);
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => { if(matchMedia('(prefers-reduced-motion: reduce)').matches || !element.current)return; const animation=gsap.from(element.current,{opacity:0,y:8,duration:.2}); return () => {animation.revert();}; }, []);
   const action = actionRegistry[data.actionType as ActionType];
   const recorded=data.recorded as {status:string;durationMs?:number;attempt?:number}|undefined;
   const Icon = icons[action?.manifest.runtime ?? 'engine'];
   const inputs = Object.keys(action?.input.shape ?? {}), outputs = Object.keys(action?.output.shape ?? {});
-  return <div ref={element} className={`studio-node-label workflow-node ${selected ? 'selected' : ''}`} data-category={categoryOf(String(data.actionType))} data-status={recorded?.status}>
+  return <div ref={element} className={`studio-node-label workflow-node ${selected ? 'selected' : ''}`} data-category={categoryOf(String(data.actionType))} data-status={recorded?.status} data-proposal={String(data.proposed ?? '')}>
     <Handle type="target" position={Position.Top} />
     <strong><Icon size={16} aria-hidden="true" /> {String(data.label)}</strong>
-    {zoom > .5 && <><small>{String(data.actionType)}</small><small>{data.configured ? 'Configuration valid' : 'Configuration required'} · Not executed</small></>}
-    {recorded && <small>{recorded.durationMs !== undefined ? `${recorded.durationMs} ms` : 'Duration unavailable'}{recorded.attempt !== undefined ? ` ? Attempt ${recorded.attempt}` : ''}</small>}
-    {zoom > 1.1 && <small>In: {inputs.join(', ') || 'none'} · Out: {outputs.join(', ') || 'none'}</small>}
-    {zoom > .5 && <div className="node-ports">{inputs.map((field,index) => <span key={field}><Handle id={`input:${field}`} type="target" position={Position.Left} style={{top: 35 + index * 16}} title={`Input ${field}`} />{field}</span>)}{outputs.map((field,index) => <span key={field}><Handle id={`output:${field}`} type="source" position={Position.Right} style={{top: 35 + index * 16}} title={`Output ${field}`} />{field}</span>)}</div>}
+    {Boolean(data.proposed) && <small>Proposed {String(data.proposed)}</small>}
+    {detail > 0 && <><small>{String(data.actionType)}</small><small>{data.configured ? 'Configuration valid' : 'Configuration required'}</small></>}
+    {recorded && <small>{recorded.status.replaceAll('_', ' ')}{recorded.durationMs !== undefined ? ` · ${recorded.durationMs} ms` : ''}{recorded.attempt !== undefined ? ` · Attempt ${recorded.attempt}` : ''}</small>}
+    {detail > 1 && <small>In: {inputs.join(', ') || 'none'} · Out: {outputs.join(', ') || 'none'}</small>}
+    {detail > 0 && <div className="node-ports">{inputs.map((field,index) => <span key={field}><Handle id={`input:${field}`} type="target" position={Position.Left} style={{top: 35 + index * 16}} title={`Input ${field}`} />{field}</span>)}{outputs.map((field,index) => <span key={field}><Handle id={`output:${field}`} type="source" position={Position.Right} style={{top: 35 + index * 16}} title={`Output ${field}`} />{field}</span>)}</div>}
     <Handle type="source" position={Position.Bottom} />
   </div>;
 });
@@ -35,7 +38,7 @@ const InsertEdge = memo(function InsertEdge(props: EdgeProps) {
   const [fallback, x, y] = getSmoothStepPath(props);
   const route=props.data?.route as Point[]|undefined;
   const path=route?.length ? route.map((point,index)=>`${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ') : fallback;
-  return <><BaseEdge path={path} markerEnd={props.markerEnd} /><EdgeLabelRenderer><button type="button" className="edge-insert nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px,${y}px)` }} aria-label="Insert node on connection" onClick={() => (props.data?.insert as (() => void) | undefined)?.()}>+</button></EdgeLabelRenderer></>;
+  return <><BaseEdge path={path} markerEnd={props.markerEnd} style={props.style} />{Boolean(props.data?.insert) && <EdgeLabelRenderer><button type="button" className="edge-insert nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px,${y}px)` }} aria-label="Insert node on connection" onClick={() => (props.data?.insert as (() => void) | undefined)?.()}>+</button></EdgeLabelRenderer>}</>;
 });
 const nodeTypes = { workflow: WorkflowNode }, edgeTypes = { insert: InsertEdge };
 
@@ -73,24 +76,40 @@ function Inner(props: Props) {
   const history = useRef<{ past: Graph[]; future: Graph[] }>({ past: [], future: [] });
   const clipboard = useRef<Graph | null>(null);
   useEffect(()=>{history.current={past:[],future:[]};clipboard.current=null;setRoutes({});},[props.workflow.id,props.workflow.workspaceId]);
+  useEffect(() => {
+    if (!props.acceptedUndo) return;
+    history.current.past = [...history.current.past, props.acceptedUndo].slice(-50);
+    history.current.future = [];
+    setRoutes({});
+  }, [props.acceptedUndo]);
   const current = useRef(props); current.current = props;
+  const diff = useMemo(() => props.preview ? compareGraph(props.workflow, props.preview) : null, [props.workflow, props.preview]);
   useEffect(() => {
     const old=visualNodes.current;
-    const targets=props.workflow.nodes.map((node, index) => {
+    const targets: Node[] = props.workflow.nodes.map((node, index) => {
       const position = props.positions[node.id] ?? { x: 80, y: index * 140 };
       const previous = old.find(n => n.id === node.id);
       const configured = actionRegistry[node.actionType as ActionType]?.config.safeParse(node.config).success;
-      const data = { label: node.label, actionType: node.actionType, configured, recorded:props.replayStates?.[node.id] };
-      if (previous && previous.position.x === position.x && previous.position.y === position.y && JSON.stringify(previous.data) === JSON.stringify(data)) return { ...previous, selected: previous.id === props.selectedId || previous.selected };
+      const change = diff?.nodes[node.id];
+      const proposed = change === 'removed' && !props.preview?.complete ? undefined : change;
+      const data = { label: node.label, actionType: node.actionType, configured, recorded:props.runEvidence?.nodes[node.id], proposed };
+      if (previous && previous.position.x === position.x && previous.position.y === position.y && JSON.stringify(previous.data) === JSON.stringify(data)) {
+        return previous.id === props.selectedId && !previous.selected ? { ...previous, selected: true } : previous;
+      }
       return { id: node.id, type: 'workflow', position, data, selected: node.id === props.selectedId };
     });
+    const previewX = Math.max(80, ...targets.map(node => node.position.x)) + (targets.length ? 270 : 0);
+    for (const [index, node] of (props.preview?.nodes ?? []).entries()) {
+      if (diff?.nodes[node.id] !== 'added') continue;
+      targets.push({ id: node.id, type: 'workflow', position: { x: previewX, y: index * 140 }, data: { label: node.label, actionType: node.actionType, configured: true, proposed: 'added' }, selected: false, draggable: false, selectable: false, connectable: false, deletable: false });
+    }
     if(animateLayout.current && !matchMedia('(prefers-reduced-motion: reduce)').matches){
       animateLayout.current=false;const progress={value:0};
       const animation=gsap.to(progress,{value:1,duration:.3,ease:'power2.out',onUpdate:()=>setNodes(targets.map(node=>{const start=old.find(n=>n.id===node.id)?.position??node.position;return{...node,position:{x:start.x+(node.position.x-start.x)*progress.value,y:start.y+(node.position.y-start.y)*progress.value}};})),onComplete:()=>setNodes(targets)});
       return()=>{animation.kill();};
     }
     animateLayout.current=false;setNodes(targets);
-  }, [props.workflow, props.positions, props.selectedId, props.replayStates, setNodes]);
+  }, [props.workflow, props.positions, props.selectedId, props.runEvidence, props.preview, diff, setNodes]);
   useEffect(() => { if(restored.current)return;const timer=setTimeout(()=>flow.fitView({padding:.2}),50); return()=>clearTimeout(timer); },[props.workflow.nodes.length]);
   function commit(next: Graph, record = true) {
     const now = current.current;
@@ -149,7 +168,7 @@ function Inner(props: Props) {
     setUsage(old => ({...old,[type]:(old[type] ?? 0)+1}));
     setRecent(old => [type, ...old.filter(t => t !== type)].slice(0,5)); props.select(id);
   }
-  async function layout(direction: 'DOWN' | 'RIGHT') {
+  async function layout(direction: 'DOWN' | 'RIGHT', preserve = false) {
     try {
       const Worker = (await import('./layout.worker?worker')).default;
       const worker = new Worker();
@@ -159,14 +178,31 @@ function Inner(props: Props) {
         worker.onerror = () => { clearTimeout(timeout); worker.terminate(); reject(new Error('Layout worker failed')); };
         worker.postMessage({ id: 'root', layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': direction, 'elk.spacing.nodeNode': '45', 'elk.layered.spacing.nodeNodeBetweenLayers': '70' }, children: props.workflow.nodes.map(n => ({ id: n.id, width: 220, height: 100 })), edges: props.workflow.edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] })) });
       });
-      if (current.current.workflow !== props.workflow) { props.notify('Draft changed during layout. Try again.'); return; }
+      if (current.current.workflow !== props.workflow || current.current.positions !== props.positions) return;
       animateLayout.current=true;
-      setRoutes(Object.fromEntries((graph.edges ?? []).flatMap(edge => { const section=edge.sections?.[0]; return section ? [[edge.id,[section.startPoint,...(section.bendPoints ?? []),section.endPoint]]] : []; })));
-      commit({ workflow: props.workflow, positions: Object.fromEntries((graph.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }])) }); requestAnimationFrame(() => flow.fitView());
+      const anchor = preserve && graph.children?.find(node => props.positions[node.id]);
+      const delta = anchor ? { x: props.positions[anchor.id]!.x - (anchor.x ?? 0), y: props.positions[anchor.id]!.y - (anchor.y ?? 0) } : { x: 0, y: 0 };
+      setRoutes(anchor ? {} : Object.fromEntries((graph.edges ?? []).flatMap(edge => { const section=edge.sections?.[0]; return section ? [[edge.id,[section.startPoint,...(section.bendPoints ?? []),section.endPoint]]] : []; })));
+      commit({ workflow: props.workflow, positions: Object.fromEntries((graph.children ?? []).map(n => [n.id, preserve && props.positions[n.id] || { x: (n.x ?? 0) + delta.x, y: (n.y ?? 0) + delta.y }])) }, !preserve);
+      requestAnimationFrame(() => flow.fitView());
     } catch { props.notify('Automatic layout could not be loaded. Existing positions were preserved.'); }
   }
-  useEffect(() => { if(!props.generating && props.workflow.nodes.length && !Object.keys(props.positions).length) void layout('DOWN'); }, [props.generating,props.workflow.nodes.length]);
-  const edges = useMemo(() => props.workflow.edges.map(e => ({ ...e, label: e.branch, animated: props.replayStates?.[e.source]?.status === 'succeeded' && props.replayStates?.[e.target]?.status === 'running', style:props.replayStates?.[e.source]?.status === 'succeeded' && ['running','succeeded'].includes(props.replayStates?.[e.target]?.status ?? '') ? {stroke:'#55934a',strokeWidth:3}:undefined, type: 'insert', data: { route:routes[e.id], insert: () => { setInsert(e.id); setCollapsed(false); props.notify('Choose a node from the library to insert on this connection.'); } } })), [props.workflow.edges,routes,props.replayStates]);
+  useEffect(() => { if(!props.generating && props.workflow.nodes.some(node => !props.positions[node.id])) void layout('DOWN', true); }, [props.generating,props.workflow.nodes,props.positions]);
+  const edges = useMemo(() => {
+    const colors = {added: '#55934a', changed: '#aa741c', removed: '#c44848'};
+    const draftEdges = props.workflow.edges.map(edge => {
+      const traversed = props.runEvidence?.edges[edge.id];
+      const taken = traversed?.sourceId === edge.source && traversed?.targetId === edge.target && traversed?.branch === edge.branch;
+      const change = diff?.edges[edge.id];
+      const visibleChange = change !== 'removed' || props.preview?.complete ? change : undefined;
+      return { ...edge, label: edge.branch, animated: !!taken && props.runEvidence?.nodes[edge.target]?.status === 'running', style: visibleChange ? {stroke: colors[visibleChange], strokeWidth: 3, strokeDasharray: '6 3'} : taken ? {stroke:'#55934a',strokeWidth:3}:undefined, type: 'insert', data: { route:routes[edge.id], insert: () => { setInsert(edge.id); setCollapsed(false); props.notify('Choose a node from the library to insert on this connection.'); } } };
+    });
+    const incoming = (props.preview?.edges ?? []).flatMap(edge => {
+      const change = diff?.edges[edge.id];
+      return change === 'added' || change === 'changed' ? [{ ...edge, id: `preview:${edge.id}`, type: 'insert', style: {stroke: colors[change], strokeWidth: 3, strokeDasharray: '6 3'}, selectable: false, deletable: false }] : [];
+    });
+    return [...draftEdges, ...incoming];
+  }, [props.workflow.edges,routes,props.runEvidence,props.preview,diff]);
   function compatible(c: Connection) {
     if (!c.source || !c.target || !validConnection(props.workflow,c.source,c.target)) return false;
     if (!c.sourceHandle && !c.targetHandle) return true;

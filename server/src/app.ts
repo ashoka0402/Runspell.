@@ -154,6 +154,11 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     });
   }
 
+  async function draftConnections(client: PoolClient, workspaceId: string) {
+    const records = await client.query<{ id: string; kind: 'browser' | 'api' }>('SELECT id, kind FROM runspell.connections WHERE workspace_id = $1 AND revoked_at IS NULL', [workspaceId]);
+    return records.rows.map(record => ({ id: 'connection_' + record.id.replaceAll('-', ''), workspaceId: `workspace_${workspaceId.replaceAll('-', '')}`, kind: record.kind, scopes: [...new Set(Object.values(actionRegistry).filter(action => action.manifest.connection === record.kind).flatMap(action => action.manifest.scopes))] }));
+  }
+
   async function validateDefinition(client: PoolClient, definition: z.infer<typeof definitionSchema>, workspaceId: string, id: string) {
     const workflow: Workflow = {
       ...definition,
@@ -162,8 +167,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     };
     if (!workflow.nodes.length && !workflow.edges.length) return { workflow, connectionRequirements: [] };
     try {
-      const records = await client.query<{ id: string; kind: 'browser' | 'api' }>('SELECT id, kind FROM runspell.connections WHERE workspace_id = $1 AND revoked_at IS NULL', [workspaceId]);
-      const connections = records.rows.map(record => ({ id: 'connection_' + record.id.replaceAll('-', ''), workspaceId: workflow.workspaceId, kind: record.kind, scopes: [...new Set(Object.values(actionRegistry).filter(action => action.manifest.connection === record.kind).flatMap(action => action.manifest.scopes))] }));
+      const connections = await draftConnections(client, workspaceId);
       return compileWorkflow(workflow, { ...policy, workspaceId: workflow.workspaceId, connections });
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof ContractError) {
@@ -538,7 +542,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
   app.get('/api/v1/workspaces/:wid/node-catalog', async (request, reply) => {
     const { wid } = parse(workspacePath, request.params, 400, 'INVALID_PATH');
     reply.header('Cache-Control', 'private, no-store');
-    return inWorkspace(request, wid, false, async () => ({ allowedOrigins: policy.allowedOrigins, actions: Object.values(actionRegistry).map(({ manifest }) => manifest) }));
+    return inWorkspace(request, wid, false, async (client) => ({ allowedOrigins: policy.allowedOrigins, connections: await draftConnections(client, wid), actions: Object.values(actionRegistry).map(({ manifest }) => manifest) }));
   });
   app.post(`${route}/:id/draft/apply-patch`, async (request) => {
     const { wid, id } = parse(workflowPath, request.params, 400, 'INVALID_PATH');

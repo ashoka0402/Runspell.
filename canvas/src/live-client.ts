@@ -32,12 +32,22 @@ export async function identity(): Promise<Clerk> {
   })().catch(error => { loading = undefined; throw error; });
   return loading;
 }
-export async function api(path: string, options: RequestInit = {}) {
+async function request(path: string, options: RequestInit) {
   const clerk = await identity();
   const token = await clerk.session?.getToken();
   if (!token) { clerk.openSignIn(); throw new Error('Complete sign-in, then retry.'); }
   const response = await fetch(base + path, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers, Authorization: `Bearer ${token}` }, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: options.signal ?? AbortSignal.timeout(35000) });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.code ?? 'API request failed.');
-  return result;
+  if (!response.ok) {
+    const result = await response.json();
+    throw new Error(result.code ?? 'API request failed.');
+  }
+  return response;
+}
+
+export async function api(path: string, options: RequestInit = {}) {
+  return (await request(path, options)).json();
+}
+
+export async function graphEvents(path: string, cursor: number, signal: AbortSignal) {
+  return (await request(path, { headers: { 'Last-Event-ID': String(cursor) }, signal })).text();
 }

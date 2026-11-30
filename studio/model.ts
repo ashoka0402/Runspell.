@@ -244,7 +244,7 @@ export function replaceCanvasGraph(input: StudioDocument, workflow: Workflow, po
   return { ...document, snapshot, positions, pendingEvents: [], targetWorkflow: null };
 }
 
-export function importWorkflow(input: StudioDocument, imported: unknown, expectedRevision: number, editingPolicy?: CompilePolicy): StudioDocument {
+export function importWorkflow(input: StudioDocument, imported: unknown, expectedRevision: number, editingPolicy?: CompilePolicy, preservePositions = false): StudioDocument {
   const document = validateDocument(input);
   if (editingPolicy) document.editingPolicy = CompilePolicySchema.parse(editingPolicy);
   if (expectedRevision !== document.snapshot.revision) fail('REVISION_CONFLICT', 'Reload the draft before importing.');
@@ -262,7 +262,10 @@ export function importWorkflow(input: StudioDocument, imported: unknown, expecte
   }
   const snapshot = createDraftSnapshot(id(), workflow, document.snapshot.revision + 1);
   if (workflow.nodes.length) snapshot.status = 'ready';
-  return { ...document, snapshot, targetWorkflow: workflow.nodes.length ? clone(workflow) : null, pendingEvents: [], positions: {}, assumptions: [editingPolicy ? 'Explicitly imported authenticated server draft; execution still requires server activation.' : 'Explicitly imported local draft. No live account, trigger, or execution is configured.'] };
+  const positions = preservePositions
+    ? Object.fromEntries(workflow.nodes.flatMap(node => document.positions[node.id] ? [[node.id, document.positions[node.id]!]] : []))
+    : {};
+  return { ...document, snapshot, targetWorkflow: workflow.nodes.length ? clone(workflow) : null, pendingEvents: [], positions, assumptions: [editingPolicy ? 'Explicitly imported authenticated server draft; execution still requires server activation.' : 'Explicitly imported local draft. No live account, trigger, or execution is configured.'] };
 }
 
 export function inspectLegacyDrafts(raw: string | null): LegacyDraftChoice[] {

@@ -5,33 +5,56 @@ import type { PrivateArtifactStore } from './artifacts.js';
 import type { ActionAdapter } from './executor.js';
 
 /** Remote egress controls must be proven separately; page interception alone cannot constrain DNS. */
-export async function steelBrowser(options: { key: string; allowedOrigins: string[]; profileId?:string; persistProfile?:boolean; networkPolicyVerified: boolean; freeAllowanceVerified: boolean; onSession: (id: string) => Promise<void> }) {
+export async function steelBrowser(options: { key: string; allowedOrigins: string[]; readOnly: boolean; networkPolicyVerified: boolean; freeAllowanceVerified: boolean; onSession?: (id: string) => Promise<void>; onReleased?: (id: string) => Promise<void> }) {
   if (!options.networkPolicyVerified || !options.freeAllowanceVerified) throw new Error('LIVE_BROWSER_GATE_BLOCKED');
   let browser: Browser | undefined;
-  const response = await secureRequest('https://api.steel.dev/v1/sessions',['https://api.steel.dev'],{method:'POST',headers:{'steel-api-key':options.key,'Content-Type':'application/json'},body:JSON.stringify({timeout:120000,persistProfile:options.persistProfile??false,...(options.profileId?{profileId:options.profileId}:{})})});
+  const response = await secureRequest('https://api.steel.dev/v1/sessions', ['https://api.steel.dev'], {
+    method: 'POST', headers: { 'steel-api-key': options.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ timeout: 120000, persistProfile: false, recording: false, debugConfig: { interactive: false } }),
+  });
   if (response.status < 200 || response.status >= 300) throw new Error('STEEL_SESSION_FAILED');
   const raw=JSON.parse(response.body);
-  const session=z.object({id:z.string().min(1)}).passthrough().parse(raw);
+  const session=z.object({id:z.uuid()}).passthrough().parse(raw);
   const release=async()=>{
-    try { await browser?.close(); } finally {
+    try { await browser?.close(); } catch { /* the provider release is authoritative */ }
+    try {
       const released=await secureRequest(`https://api.steel.dev/v1/sessions/${encodeURIComponent(session.id)}/release`,['https://api.steel.dev'],{method:'POST',headers:{'steel-api-key':options.key}});
       if(released.status<200||released.status>=300) throw new Error('STEEL_CLEANUP_FAILED');
-    }
+      await options.onReleased?.(session.id);
+    } catch { throw new Error('STEEL_CLEANUP_FAILED'); }
   };
   try {
-    await options.onSession(session.id);
+    await options.onSession?.(session.id);
     const websocketUrl=z.string().url().parse(session.websocketUrl);
     const endpoint=new URL(websocketUrl);
-    if(endpoint.protocol!=='wss:' || endpoint.hostname!=='connect.steel.dev') throw new Error('INVALID_STEEL_CDP_ENDPOINT');
+    if(endpoint.origin!=='wss://connect.steel.dev' || endpoint.username || endpoint.password || endpoint.hash) throw new Error('INVALID_STEEL_CDP_ENDPOINT');
     browser=await chromium.connectOverCDP(websocketUrl,{timeout:15000});
-    const context=browser.contexts()[0] ?? await browser.newContext();
+    const context=browser.contexts()[0];
+    if (!context) throw new Error('STEEL_CONTEXT_MISSING');
     await context.route('**/*',async route=>{
-      try { await approvedDestination(route.request().url(),options.allowedOrigins); await route.continue(); }
+      try {
+        const request = route.request();
+        if (options.readOnly && !['GET', 'HEAD'].includes(request.method())) return await route.abort('blockedbyclient');
+        await approvedDestination(request.url(), options.allowedOrigins);
+        await route.continue();
+      }
       catch { await route.abort('blockedbyclient'); }
     });
     const page=context.pages()[0] ?? await context.newPage(); page.setDefaultTimeout(15000);
-    return {page,release,id:session.id,profileId:typeof session.profileId==='string'?session.profileId:undefined};
+    return {page,release,id:session.id};
   } catch { await release(); throw new Error('STEEL_BROWSER_SETUP_FAILED'); }
+}
+
+export async function verifyPublicBrowser(key: string, origin: string, url: string, selector: string) {
+  await approvedDestination(url, [origin]);
+  const session = await steelBrowser({ key, allowedOrigins: [origin], readOnly: true, networkPolicyVerified: true, freeAllowanceVerified: true });
+  try {
+    const response = await session.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    if (!response?.ok() || new URL(session.page.url()).origin !== origin) throw new Error('BROWSER_CHECK_FAILED');
+    await session.page.locator(selector).waitFor({ state: 'visible', timeout: 10000 });
+  } finally {
+    await session.release();
+  }
 }
 
 export function browserAdapters(page: Page, workspace: string, artifacts: PrivateArtifactStore, allowedOrigins: string[]): Record<string,ActionAdapter> {

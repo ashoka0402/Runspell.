@@ -10,7 +10,30 @@ test('durable intent precedes writes and uncertain outcomes cannot be blindly re
   const store={read:async(id:string)=>checkpoints.get(id)??null,write:async(id:string,value:Checkpoint)=>{checkpoints.set(id,value);},cancelled:async()=>false};
   const adapters={'api.request':async()=>{assert.equal(checkpoints.get('send')?.status,'running');calls++;throw new Error('response lost');}};
   assert.equal((await executeWorkflow(workflow,policy,store,adapters,'controlled_write')).status,'needs_attention');
+  assert.equal(checkpoints.get('send')?.diagnosticCode, 'EXECUTION_FAILED');
   assert.equal((await executeWorkflow(workflow,policy,store,adapters,'controlled_write')).status,'needs_attention');assert.equal(calls,1);
+});
+
+test('same-target conditional edges retain the exact selected edge before the target executes', async () => {
+  const definition: Workflow = {
+    ...workflow,
+    nodes: [
+      {id:'compare',label:'Compare',actionType:'condition.compare',actionVersion:1,config:{operator:'gt',threshold:10},inputs:{value:{kind:'trigger',field:'value'}}},
+      {id:'done',label:'Done',actionType:'output.return',actionVersion:1,config:{},inputs:{data:{kind:'literal',value:true}}},
+    ],
+    edges: [
+      {id:'yes',source:'compare',target:'done',branch:'true'},
+      {id:'no',source:'compare',target:'done',branch:'false'},
+    ],
+  };
+  for (const [value, edge] of [[5, 'no'], [15, 'yes']] as const) {
+    const starts: Array<{ id: string; edges: string[] }> = [];
+    const store = { read: async () => null, cancelled: async () => false, write: async (id: string, checkpoint: Checkpoint) => {
+      if (checkpoint.status === 'running') starts.push({id,edges:checkpoint.edgeIds ?? []});
+    } };
+    assert.equal((await executeWorkflow(definition,policy,store,{},'read_only',{value})).status,'succeeded');
+    assert.deepEqual(starts,[{id:'compare',edges:[]},{id:'done',edges:[edge]}]);
+  }
 });
 test('completed writes are reused while read-only execution rejects all writes',async()=>{
   const checkpoints=new Map<string,Checkpoint>();let calls=0;

@@ -1,5 +1,7 @@
 # Runspell — Product Expansion Addendum
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 Updated 26 November 2026. This companion details product features. The [roadmap](ROADMAP.md) sets delivery order and progress, and [additional.md](additional.md) governs scope.
 
 The [backend plan](BACKEND_PLAN.md) defines execution, authorization, and storage. Runspell uses one version-pinned workflow engine with explicit approvals, bounded retries, and documented outcomes.

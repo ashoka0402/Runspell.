@@ -6,6 +6,8 @@ import { localDemoRecorder } from './recording/local-demo.js';
 import { resolveOidcActor } from './database.js';
 import { buildOidcAuthenticator } from './oidc.js';
 import { buildClerkAuthenticator } from './clerk-auth.js';
+import { credentialKey, localLiveBlockers } from './local-runtime-config.js';
+import { verifyPublicBrowser } from './runtime/browser.js';
 import {
   allowLocalPreview, assertLocalPreviewDatabase, exposeLocalClerk, localClerkConfig,
   localClerkParties, localPreviewActorId, localWorkspaceId,
@@ -15,14 +17,6 @@ function setting(name: string) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Set ${name} before starting the API`);
   return value;
-}
-
-function credentialKey() {
-  const value = process.env.RUNSPELL_CREDENTIAL_KEY;
-  if (!value) return undefined;
-  const key = Buffer.from(value, 'base64');
-  if (key.length !== 32 || key.toString('base64') !== value) throw new Error('RUNSPELL_CREDENTIAL_KEY must encode exactly 32 random bytes in canonical base64.');
-  return key;
 }
 
 async function start() {
@@ -41,6 +35,10 @@ async function start() {
     jwksUrl: setting('RUNSPELL_OIDC_JWKS_URL'),
   };
   const allowedOrigins = (process.env.RUNSPELL_ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean);
+  const encryptionKey = credentialKey(process.env);
+  const liveBlockers = localLiveBlockers(process.env);
+  const liveEnabled = liveBlockers.length === 0;
+  const steelKey = process.env.STEEL_API_KEY?.trim();
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 3000, max: 5 });
   const identityPool = new Pool({ connectionString: identityConnectionString, connectionTimeoutMillis: 3000, max: 3 });
   const webhookPool = process.env.RUNSPELL_MOCK_DATABASE_URL ? new Pool({ connectionString: process.env.RUNSPELL_MOCK_DATABASE_URL, connectionTimeoutMillis: 3000, max: 2 }) : undefined;
@@ -60,9 +58,10 @@ async function start() {
         webhookPool,
         artifactDirectory: resolve(process.env.RUNSPELL_ARTIFACT_DIRECTORY ?? '.runtime/artifacts'),
         approvedEmailRecipients: (process.env.RUNSPELL_APPROVED_EMAIL_RECIPIENTS ?? '').split(',').map(value => value.trim()).filter(Boolean),
-        encryptionKey: credentialKey(),
-        liveEnabled: process.env.RUNSPELL_ENABLE_LIVE === 'true' && process.env.RUNSPELL_FREE_ALLOWANCE_VERIFIED === 'true' && process.env.RUNSPELL_NETWORK_POLICY_VERIFIED === 'true',
-        dispatch: process.env.TRIGGER_SECRET_KEY ? dispatchRuntimeRun : undefined,
+        encryptionKey,
+        liveEnabled,
+        dispatch: liveEnabled ? dispatchRuntimeRun : undefined,
+        verifyBrowser: liveEnabled && steelKey ? (origin, url, selector) => verifyPublicBrowser(steelKey, origin, url, selector) : undefined,
       },
       recordingSessionFactory: process.env.RUNSPELL_ENABLE_LOCAL_DEMO_RECORDING === 'true' ? localDemoRecorder(pool) : undefined,
       authenticate: async (request) => localPreview && allowLocalPreview(request)
@@ -77,6 +76,9 @@ async function start() {
     const address = await app.listen({ host: '127.0.0.1', port: 8002 });
     console.log(`Runspell API is listening at ${address}`);
     if (localPreview) console.log('Temporary local read-only run history preview is enabled.');
+    if (process.env.RUNSPELL_ENABLE_LIVE === 'true' && !liveEnabled) {
+      console.log(`Development execution blocked by configuration: ${liveBlockers.join(', ')}.`);
+    }
   } catch {
     if (app) await app.close();
     else await Promise.all([pool.end(), identityPool.end(), webhookPool?.end()]);

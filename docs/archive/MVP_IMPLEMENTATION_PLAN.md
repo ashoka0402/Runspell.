@@ -1,12 +1,14 @@
 # Runspell — MVP implementation brief for Codex
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 Status: owner-directed implementation scope, 30 November 2026.
 
 ## 1. Objective and instructions to Codex
 
 Implement a genuinely usable, locally runnable Runspell MVP, not another mock dashboard or architecture-only prototype. A user must be able to sign in, connect authorized accounts, describe a workflow, inspect/edit the generated graph, validate/test it, activate an immutable version, run it manually or from a real trigger, and inspect real outcomes. Complete the three acceptance workflows in section 8. Implement and test in small coherent increments, retaining existing working code.
 
-Read [ROADMAP.md](ROADMAP.md), [NEXT_ROADMAP.md](NEXT_ROADMAP.md), [BACKEND_PLAN.md](BACKEND_PLAN.md), [OPTIMIZATION_ROADMAP.md](OPTIMIZATION_ROADMAP.md), [additional.md](additional.md), the [expansion addendum](Relay_Expansion_Addendum_2026-11-19.md) and [README.md](README.md) before making changes. Inspect the actual tree and dependencies; do not blindly introduce a second framework, engine, queue, or duplicate implementation. This brief defines the selected MVP scope and sequencing within those plans. Preserve their safety, isolation, validation and explicit activation gates. Where this brief advances previously deferred features, implement only the explicitly bounded slice below.
+Read [ROADMAP.md](ROADMAP.md), [NEXT_ROADMAP.md](NEXT_ROADMAP.md), [BACKEND_PLAN.md](BACKEND_PLAN.md), [OPTIMIZATION_ROADMAP.md](../../OPTIMIZATION_ROADMAP.md), [additional.md](additional.md), the [expansion addendum](Relay_Expansion_Addendum_2026-11-19.md) and [README.md](../../README.md) before making changes. Inspect the actual tree and dependencies; do not blindly introduce a second framework, engine, queue, or duplicate implementation. This brief defines the selected MVP scope and sequencing within those plans. Preserve their safety, isolation, validation and explicit activation gates. Where this brief advances previously deferred features, implement only the explicitly bounded slice below.
 
 **No landing-page redesign or cosmetic frontend overhaul.** Keep the existing background, visual identity, layout, dark/light themes and workspace shell. Changes to the workflow canvas and existing screens are allowed only to make the MVP functional and satisfy the canvas requirements below; do not implement the previously discussed UiPath-style marketing sections now.
 

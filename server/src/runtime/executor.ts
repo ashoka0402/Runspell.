@@ -1,8 +1,8 @@
 import { randomUUID,createHash } from 'node:crypto';
-import { actionRegistry, compileWorkflow, nodeHasExternalWrite, type ActionType, type CompilePolicy, type Workflow, type WorkflowNode } from '../../../shared/index.js';
+import { actionRegistry, compileWorkflow, nodeHasExternalWrite, type ActionType, type CompilePolicy, type Workflow, type WorkflowEdge, type WorkflowNode } from '../../../shared/index.js';
 import { assertSafeOutput } from './security.js';
 
-export type Checkpoint = { status: 'running' | 'succeeded' | 'needs_attention' | 'failed'; operationId: string; inputHash?:string; output?: Record<string, unknown> };
+export type Checkpoint = { status: 'running' | 'succeeded' | 'needs_attention' | 'failed' | 'awaiting_approval'; operationId: string; inputHash?:string; output?: Record<string, unknown>; diagnosticCode?:string; edgeIds?:string[] };
 export interface ExecutionStore {
   read(nodeId: string): Promise<Checkpoint | null>;
   write(nodeId: string, checkpoint: Checkpoint): Promise<void>;
@@ -10,6 +10,21 @@ export interface ExecutionStore {
 }
 export type ActionAdapter = (node: WorkflowNode, inputs: Record<string, unknown>, operationId: string, signal: AbortSignal) => Promise<Record<string, unknown>>;
 export class AwaitingApproval extends Error {}
+
+const safeDiagnostics = new Set([
+  'MISSING_CONNECTIONS', 'WRITE_NOT_AUTHORIZED', 'ADAPTER_NOT_CONFIGURED', 'SECRET_OUTPUT_REJECTED',
+  'CONNECTION_BUSY', 'CONNECTION_NOT_VERIFIED', 'CONNECTION_ORIGIN_MISMATCH', 'DESTINATION_NOT_ALLOWED',
+  'DESTINATION_NOT_PUBLIC', 'PROVIDER_REQUEST_FAILED', 'AI_PROVIDER_FAILED', 'AI_CONNECTION_NOT_VERIFIED',
+  'STEEL_NOT_CONFIGURED', 'LIVE_BROWSER_GATE_BLOCKED', 'STEEL_SESSION_FAILED', 'STEEL_BROWSER_SETUP_FAILED',
+  'BROWSER_CONNECTION_NOT_VERIFIED', 'MULTIPLE_BROWSER_ACCOUNTS_UNSUPPORTED', 'DOWNLOAD_FAILED', 'ARTIFACT_TOO_LARGE',
+]);
+
+export function executionDiagnostic(error: unknown): string {
+  if (!(error instanceof Error)) return 'EXECUTION_FAILED';
+  if (error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'REQUEST_TIMEOUT') return 'ACTION_TIMEOUT';
+  if (error.name === 'ZodError') return 'SCHEMA_VALIDATION_FAILED';
+  return safeDiagnostics.has(error.message) ? error.message : 'EXECUTION_FAILED';
+}
 
 export function invalidTriggerInput(workflow: Workflow, inputs: Record<string, unknown>) {
   for (const node of workflow.nodes) {
@@ -30,10 +45,11 @@ export async function executeWorkflow(input: unknown, policy: CompilePolicy, sto
   const invalidNode = invalidTriggerInput(workflow, triggerInputs);
   if (invalidNode) return { status: 'failed' as const, code: 'INVALID_TRIGGER_INPUT', nodeId: invalidNode };
   const outputs = new Map<string, Record<string, unknown>>();
-  const reachable = new Set([order[0]!]);
+  const reached = new Map<string, WorkflowEdge[]>([[order[0]!, []]]);
   const deadline = Date.now() + workflow.budget.maxDurationSeconds * 1000;
   for (const nodeId of order) {
-    if (!reachable.has(nodeId)) continue;
+    const path = reached.get(nodeId);
+    if (!path) continue;
     if (await store.cancelled()) return { status: 'cancelled' as const };
     if (Date.now() >= deadline) return { status: 'failed' as const, code: 'RUN_TIMEOUT' };
     const node = workflow.nodes.find(node => node.id === nodeId)!;
@@ -52,8 +68,8 @@ export async function executeWorkflow(input: unknown, policy: CompilePolicy, sto
     // Rebuild only approved read-only browser prerequisites after a durable wait.
     let output = previous?.status === 'succeeded' && !(node.actionType.startsWith('browser.')&&!write) && !['condition.compare','data.transform','data.to_rows','output.return'].includes(node.actionType) ? previous.output : undefined;
     if (!output) {
-      const checkpoint: Checkpoint = { status: 'running', operationId: previous?.operationId ?? randomUUID(),inputHash };
-      await store.write(nodeId,checkpoint);
+      const checkpoint = { operationId: previous?.operationId ?? randomUUID(), inputHash };
+      await store.write(nodeId, { ...checkpoint, status: 'running', edgeIds: path.map(edge => edge.id) });
       try {
         if (actionType === 'condition.compare') output = { result: (inputs.value as number) > (node.config.threshold as number) };
         else if (actionType === 'output.return') output = { data: inputs.data };
@@ -61,20 +77,29 @@ export async function executeWorkflow(input: unknown, policy: CompilePolicy, sto
         else throw new Error('ADAPTER_NOT_CONFIGURED');
         output = action.output.parse(output) as Record<string,unknown>;
         assertSafeOutput(output);
-        if(previous?.status==='succeeded'&&node.actionType.startsWith('browser.')&&!write&&previous.output&&JSON.stringify(previous.output)!==JSON.stringify(output)){
-          await store.write(nodeId,{...checkpoint,status:'needs_attention'});return {status:'needs_attention' as const,nodeId};
-        }
-        await store.write(nodeId,{...checkpoint,status:'succeeded',output});
       } catch (error) {
-        if(error instanceof AwaitingApproval)return {status:'awaiting_approval' as const,nodeId};
+        if(error instanceof AwaitingApproval){
+          await store.write(nodeId, {...checkpoint,status:'awaiting_approval'});
+          return {status:'awaiting_approval' as const,nodeId};
+        }
         const status = write ? 'needs_attention' : 'failed';
-        await store.write(nodeId,{...checkpoint,status});
+        await store.write(nodeId,{...checkpoint,status,diagnosticCode:executionDiagnostic(error)});
         return { status, nodeId };
       }
+      if(previous?.status==='succeeded'&&node.actionType.startsWith('browser.')&&!write&&previous.output&&JSON.stringify(previous.output)!==JSON.stringify(output)){
+        await store.write(nodeId,{...checkpoint,status:'needs_attention',diagnosticCode:'BROWSER_STATE_CHANGED'});
+        return {status:'needs_attention' as const,nodeId};
+      }
+      await store.write(nodeId,{...checkpoint,status:'succeeded',output});
     }
     outputs.set(nodeId,output);
     if (actionType === 'human.approval' && output.approved !== true) return { status: 'failed' as const, code: 'APPROVAL_REJECTED' };
-    for (const edge of workflow.edges) if (edge.source === nodeId && (edge.branch === undefined || edge.branch === String(output.result))) reachable.add(edge.target);
+    for (const edge of workflow.edges) {
+      if (edge.source !== nodeId || edge.branch !== undefined && edge.branch !== String(output.result)) continue;
+      const path = reached.get(edge.target);
+      if (path) path.push(edge);
+      else reached.set(edge.target, [edge]);
+    }
   }
   return { status: 'succeeded' as const };
 }

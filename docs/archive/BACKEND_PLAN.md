@@ -1,5 +1,7 @@
 # Runspell backend implementation plan
 
+> Archived planning source. Current work is tracked in the [Codex plan](../../IMPLEMENTATION_PLAN_CODEX.md) and the [ChatGPT plan](../../IMPLEMENTATION_PLAN_CHATGPT.md). Status and instructions below reflect the original document.
+
 M2 is in progress. The PostgreSQL workspace schema and Fastify draft API are implemented for local integration. See the [roadmap](ROADMAP.md) for delivery order and progress.
 
 ## 1. Product and operating model
@@ -361,7 +363,7 @@ app/                   Existing workspace frontend
 
 Run the API locally alongside the current static frontend, using a development proxy or explicitly allowed development origin. Use isolated development/staging databases, Trigger environments, Steel projects or equivalent provider boundaries, credentials, and object-storage prefixes/buckets.
 
-The [migrations](server/migrations/) create users, workspaces, memberships, workflow drafts, and stored versions. Before applying them, a database administrator provisions `runspell_runtime` as a dedicated `NOLOGIN`, `NOBYPASSRLS` role without administrative privileges or table ownership. Apply migrations as a separate schema owner. The API pool uses a dedicated database login that can assume the runtime role for workspace queries.
+The [migrations](../../server/migrations/) create users, workspaces, memberships, workflow drafts, and stored versions. Before applying them, a database administrator provisions `runspell_runtime` as a dedicated `NOLOGIN`, `NOBYPASSRLS` role without administrative privileges or table ownership. Apply migrations as a separate schema owner. The API pool uses a dedicated database login that can assume the runtime role for workspace queries.
 
 The local Clerk adapter verifies v2 session JWTs using the development instance's public JWKS, signature, issuer, session claims, and approved local page origins. The generic OIDC adapter remains available for signed RS256 bearer access tokens of type `at+jwt`. Provision `runspell_identity_lookup` as a dedicated `NOLOGIN`, `NOBYPASSRLS` role before migration 006. Give its separate login only the ability to assume that role. The runtime and worker logins keep their own role grants. The local bootstrap applies migrations and provisions separate logins. Enroll Clerk subjects explicitly in the local workspace. The app uses the mapped actor UUID and runtime role on the same transaction and connection. Row-level security lets members read their workspaces and lets owners, admins, and editors write drafts. The runtime role cannot change memberships, move workflows between workspaces, or write stored versions.
 

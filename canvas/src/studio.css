@@ -138,6 +138,9 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .workflow-node[data-status=running] {outline:2px solid #4684ce;}
 .workflow-node[data-status=succeeded] {border-color:#599655;}
 .workflow-node[data-status=failed],.workflow-node[data-status=outcome_unknown],.workflow-node[data-status=needs_attention] {border-color:#c36a56;}
+.workflow-node[data-proposal=added] {outline:2px dashed #55934a;pointer-events:none;}
+.workflow-node[data-proposal=changed] {outline:2px dashed #aa741c;}
+.workflow-node[data-proposal=removed] {outline:2px dashed #c44848;}
 .canvas-add-node {position:absolute;z-index:30;inset:40px 10%;overflow:auto;padding:20px;border:1px solid #cdd6c5;border-radius:16px;background:#f7f9f4;box-shadow:0 10px 50px #18201744;}
 .canvas-engine {position:relative;}
 .studio-layout {display:flex;flex-wrap:wrap;align-items:flex-start;}

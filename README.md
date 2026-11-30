@@ -14,7 +14,7 @@ Unlike an unrestricted autonomous browser agent, Runspell is designed around a c
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![Status](https://img.shields.io/badge/status-active%20development-yellow)
 
-[Quick start](#quick-start) · [Features](#features-and-current-status) · [Architecture](#architecture) · [API](#api-reference) · [Roadmap](ROADMAP.md)
+[Quick start](#quick-start) · [Features](#features-and-current-status) · [Architecture](#architecture) · [API](#api-reference) · [Implementation plans](#roadmap)
 
 ## Table of contents
 
@@ -54,17 +54,17 @@ Potential use cases include invoice collection, internal reporting, operational 
 | Capability | Status | Details |
 | --- | --- | --- |
 | Landing page and workspace | Available | Buildless preview, scenario editor, dashboards, templates, dark mode and browser-local drafts; most dashboard data is simulated. |
-| Visual workflow canvas | Available offline | Isolated React Flow editor, GSAP animations, shared workflow schemas and invoice fixture. |
-| Prompt Studio | Available offline | Fixture-based prompt authoring, graph edits, reviewed mock revisions and draft recovery. |
+| Visual workflow canvas | Local implementation, acceptance open | React Flow, GSAP, ELK layout, registry-driven nodes, and a three-panel editor. Connected graph streaming and execution diagnostics remain open. |
+| Prompt Studio | Offline and connected editing | The offline invoice fixture supports draft recovery. The signed-in editor can save workspace drafts and review proposals. Live planner acceptance is open. |
 | Workflow API and persistence | Implemented locally | Fastify CRUD for drafts, revision checks, PostgreSQL workspace policies and version records. |
-| AI planning | Backend implemented | Gemini adapter, constrained candidate plans, reviewable patches, generation storage and event replay. A synthetic live Gemini smoke test is recorded in the roadmap; the Studio UI still uses fixtures. |
-| Connection metadata | Implemented locally | Workspace-scoped pending/revoked records for browser and API connections; live credential attachment is not available yet. |
+| AI planning | Connected adapter, acceptance open | Gemini adapter, constrained candidate plans, reviewable patches, and stored generation outcomes. The connected UI waits for the final proposal. |
+| Connections | Implemented locally | Workspace-scoped metadata, encrypted credential attachment and verification routes. Provider qualification is open. |
 | Workflow validation | Implemented locally | Revision-checked validation without dispatch or external effects. |
 | Mock execution | Implemented locally | Explicit mock activation, version pinning, idempotent admission, transactional outbox and one-run local dispatch. |
-| Flight Recorder | Implemented for mock runs | Authorized run history, timelines, evidence and JSON receipts; local receipt viewer and Clerk history panel. |
+| Flight Recorder | Local receipts and replay | Mock and runtime receipt paths exist. Rich connected diagnostics and recorded conditional-edge evidence are open. |
 | Identity | Local integration | OIDC bearer verification and Clerk development sign-in integration; actual Clerk sign-in requires a configured instance and enrolled user. |
-| Live browser/API execution | Planned / provider gate pending | Trigger.dev orchestration, Steel browser sessions, Playwright actions and controlled external writes. |
-| Production triggers and approvals | Planned | Scheduled and signed-webhook starts, durable live approval handling and production operations. |
+| Live browser/API execution | Provider acceptance open | Worker and adapter code exists for Trigger.dev, Steel, Playwright, and bounded API actions. |
+| Triggers and approvals | Local runtime implementation | Signed webhook and schedule bindings and durable approval handling exist. Connected editor controls and live acceptance remain open. |
 
 ## Example workflow
 
@@ -134,33 +134,36 @@ flowchart TB
     end
 
     Recorder -->|"Authorized history / receipt reads"| API
-    Studio -.->|"Planned authenticated authoring integration"| API
+    Studio -->|"Authenticated drafts and proposals"| API
 
-    subgraph Future["Planned live execution"]
+    subgraph Live["Live runtime, provider acceptance open"]
         Trigger["Trigger.dev orchestration"]
+        Runtime["Version-pinned runtime worker"]
         Steel["Steel browser sessions"]
         Browser["Playwright browser actions"]
         External["Selected external APIs"]
-        Trigger --> Steel
+        Trigger --> Runtime
+        Runtime --> Steel
         Steel --> Browser
-        Trigger --> External
+        Runtime --> External
     end
-    DB -.->|"Future live dispatch"| Trigger
+    API -.->|"Gated dispatch"| Trigger
+    Runtime --> DB
 ```
 
-Solid arrows describe existing module relationships or supported local interfaces; dashed arrows identify planned integrations. The mock worker does not invoke the future provider stack.
+The local mock route produces simulated evidence. The gated runtime route uses the development worker when the required server settings and provider access are configured.
 
 ### Workflow lifecycle
 
 1. A prompt or manual edit creates a candidate workflow.
 2. The shared schema and compiler validate action types, graph references, bindings and configuration.
 3. Accepted changes become draft revisions; AI-proposed changes remain reviewable before application.
-4. The user explicitly activates a revision into an immutable version (mock mode currently).
+4. The user explicitly activates a revision into an immutable version under the selected execution policy.
 5. An idempotent run request admits the pinned version and creates durable dispatch work.
-6. The local dispatcher processes a pending mock run and records simulated step results.
+6. The mock dispatcher records simulated steps. The gated runtime worker records observed steps from the pinned definition.
 7. Authorized users inspect run history, evidence and a JSON receipt in Flight Recorder.
 
-The production design adds real credential verification, live execution and controlled recovery to this lifecycle. See [BACKEND_PLAN.md](BACKEND_PLAN.md) for the detailed architecture and data model.
+The production design adds qualified provider execution and controlled recovery to this lifecycle. See the [Codex plan](IMPLEMENTATION_PLAN_CODEX.md) for active delivery gates and the [archived backend design](docs/archive/BACKEND_PLAN.md) for architectural context.
 
 ### Core engineering decisions
 
@@ -180,7 +183,7 @@ The production design adds real credential verification, live execution and cont
 | --- | --- | --- |
 | Landing page / workspace | HTML, CSS, JavaScript | Buildless shell and interactive dashboard |
 | Visual editor | React, TypeScript, React Flow (@xyflow/react) | Isolated workflow canvas |
-| Motion | GSAP | Graph and interface animations |
+| Motion and layout | GSAP, ELK.js | Graph animations and automatic layout in a worker |
 | Bundling | Vite | Builds the isolated canvas bundle |
 | Backend | Node.js, TypeScript, Fastify | HTTP API and application logic |
 | Persistence | PostgreSQL, node-postgres (`pg`) | Drafts, versions, workspace records, generations and runs |
@@ -188,10 +191,10 @@ The production design adds real credential verification, live execution and cont
 | Identity | Clerk, OIDC, jose | Signed bearer-token verification and identity lookup |
 | AI planning | Google Gemini | Schema-constrained generation via a provider adapter |
 | Testing | Node test runner, tsx, Playwright, Python unittest | Contract, API, database and browser checks |
-| Planned orchestration | Trigger.dev | Durable live task orchestration |
-| Planned browser runtime | Steel, Playwright | Managed sessions and deterministic browser interactions |
+| Orchestration | Trigger.dev | Gated live dispatch and task orchestration |
+| Browser runtime | Steel, Playwright | Managed sessions and deterministic browser interactions |
 
-Next.js, Liveblocks, Stagehand, Resend and other integrations are not required to run the current repository. See the roadmap for decisions on optional integrations.
+The basic preview needs no provider accounts. The [Codex plan](IMPLEMENTATION_PLAN_CODEX.md#mvp-integrations-and-palette) lists the integrations required for live MVP acceptance.
 
 ## Quick start
 
@@ -299,7 +302,7 @@ Explicitly enroll the user into the local workspace:
 npm run db:local -- --enroll-clerk
 ```
 
-Alternatively, configure the OIDC issuer, audience and JWKS URL with a corresponding enrolled identity for non-Clerk development. See the [backend plan](BACKEND_PLAN.md) for identity and role requirements.
+For API development, you can instead configure the OIDC issuer, audience and JWKS URL with a corresponding enrolled identity. The connected browser editor uses Clerk development identity. See the [backend design](docs/archive/BACKEND_PLAN.md#11-identity-credentials-and-security) for role requirements.
 
 ### 4. Start the API
 
@@ -338,6 +341,28 @@ npm run dispatch:mock
 ```
 
 Each invocation processes one pending mock run. Inspect its receipt through the authorized API, or download the JSON and open it with **Open receipt** in Flight Recorder. Mock results are simulated evidence, not external verification.
+
+### 7. Check the development runtime
+
+For the first live test, use a manual workflow with one `output.return` action. It runs through the same engine as external actions and needs no Gemini or Steel credentials. After enrolling your Clerk development user, add the matching Trigger.dev development project and key, and a 32-byte base64 credential key to the private `.env`. Confirm the free allowance and network controls before enabling the live flags. Run the preflight before starting the API or worker.
+
+```powershell
+npm run check:local -- --live
+```
+
+The check reports setting names and format problems. Successful output means the settings are present. To verify connectivity, start `npm run api:local` and `npx trigger.dev@4.8.10 dev --env-file .env` in separate terminals and wait for `runspell-workflow` to register. In Connected Prompt Studio, save and reopen the draft, activate a reviewed **Read-only live** version, and start a manual run with `{}` inputs. Check **Run Details** for `succeeded` and download the receipt. If the run stays `accepted`, check the development worker terminal for registration and dispatch errors.
+
+Without development credentials, `npm run test:db` exercises activation, durable admission, the local executor, and the receipt on disposable PostgreSQL with a test dispatcher.
+
+For the public browser qualification, add an authorized HTTPS origin to `RUNSPELL_ALLOWED_ORIGINS` and configure a Steel development project key. In the connection panel, create a browser connection for that origin and attach `{}` as the private configuration for a fresh profile-free session. Submit a verification request with `url` and `expectedSelector` for a reviewed read-only page. Verification checks the page and visible selector, then releases the session before marking the connection verified. Saved-profile and interactive remote recording qualification remain open. [Steel session configuration](https://steel.dev/docs/sessions/configuration)
+
+### Operations rehearsal
+
+`npm run backup:local -- --verify` backs up an authorized loopback `runspell_` database and restores it into a scratch database. With the application roles present on the cluster, it compares the workflow count, row-level policies, and role privileges. The backup remains in `.runtime/backups/`.
+
+`npm run alerts:check -- <workspace-id>` checks the workspace health endpoint and emits structured alerts on stderr. Use a private `RUNSPELL_SOAK_TOKEN` and an approved destination in `RUNSPELL_SOAK_URL`. Exit status `0` means healthy, `1` means runtime alerts, and `2` means the check failed. Staging notification delivery and provider reconciliation are tracked in the Codex plan.
+
+For a workflow soak, use `npm run soak:api -- --workflow <workspace-id> <workflow-id> <read-only-version-id>` with the same private token and approved endpoint. Use a reviewed read-only version without required inputs, such as the one-node workflow. This starts real runs. It defaults to five sequential samples, stops on a failure, and writes timing and status counts to `.runtime/soak-workflow.json`. Use `RUNSPELL_SOAK_SAMPLES` to set a count from 2 to 30. The API refuses the run if the active version changed or if the version permits controlled writes.
 
 ### Environment variables
 
@@ -403,7 +428,7 @@ curl -X POST "http://127.0.0.1:8002/api/v1/workspaces/$WORKSPACE_ID/workflows/$W
 
 The variables must contain actual development values. Reuse the same idempotency key when retrying the same logical admission request. Do not expose session tokens in logs, shell history or shared screenshots. This Bash example does not create or activate the workflow.
 
-For request schemas, authorization and response details, consult [server/src/app.ts](server/src/app.ts), [server/src/connections.ts](server/src/connections.ts) and the [backend API plan](BACKEND_PLAN.md#10-http-api-surface).
+For current request schemas, authorization and responses, consult [server/src/app.ts](server/src/app.ts), [server/src/connections.ts](server/src/connections.ts), and [runtime routes](server/src/runtime/). The [archived backend API design](docs/archive/BACKEND_PLAN.md#10-http-api-surface) describes the original intended API surface.
 
 ## Repository structure
 
@@ -433,8 +458,9 @@ Runspell/
 ├── docs/                        # M0/M1 feasibility and verification notes
 ├── .env.example
 ├── package.json
-├── ROADMAP.md
-└── BACKEND_PLAN.md
+├── IMPLEMENTATION_PLAN_CODEX.md
+├── IMPLEMENTATION_PLAN_CHATGPT.md
+└── OPTIMIZATION_ROADMAP.md
 ```
 
 The existing `relay-source/` name is retained for compatibility following the Runspell rebrand.
@@ -465,7 +491,7 @@ npm run test:browser
 
 The PostgreSQL suite starts a temporary cluster on a free loopback port, applies migrations, runs integration checks, and removes the cluster. The Playwright configuration is currently Windows-oriented; other platforms may require adapting the launcher or Chrome configuration.
 
-The [roadmap's recorded verification](ROADMAP.md#8-engineering-workflow-and-verification) for 27 November 2026 reports passing type checking, 40 TypeScript unit tests, 6 PostgreSQL integration tests, 11 Playwright tests and the frontend build. These are previously recorded project results, not a new test run performed for this README. The live Trigger.dev/Steel provider gate remains open.
+See the [MVP evidence log](docs/MVP_PROGRESS.md) for recorded local results and the [Codex plan](IMPLEMENTATION_PLAN_CODEX.md#delivery-sequence-and-exit-gates) for open live-provider and release gates.
 
 ## Security and reliability
 
@@ -478,33 +504,14 @@ The current code and architecture emphasize the following controls:
 - Pending/revoked connection metadata, approved origins and no live credentials in workflow definitions.
 - Private environment files, allowlisted loopback preview assets and evidence that identifies simulated results.
 
-Production readiness additionally requires real secret storage and credential verification, private artifacts, explicit activation gates for live execution, bounded retries, session cleanup, cancellation, quota enforcement, approval expiry, and human reconciliation of uncertain external writes. These requirements are documented in the backend plan and roadmap; they should not be treated as complete or audited production guarantees.
+Production readiness requires the checks in the [Codex plan](IMPLEMENTATION_PLAN_CODEX.md#operational-release-checks), including credential verification, private artifacts, activation gates, safe recovery, cancellation, quotas, and approval expiry.
 
 ## Roadmap
 
-| Milestone | Focus | Progress |
-| --- | --- | --- |
-| M0 | Contracts and provider feasibility | Offline verified; live provider gate pending |
-| M1 | Visual Prompt Studio | Offline prototype verified |
-| M2 | Backend foundation | Local persistence, APIs and identity implemented; remaining work in progress |
-| M3 | AI authoring | Backend adapter and planning API implemented; representative prompt suite and frontend integration pending |
-| M4 | Execution engine | Local manual mock execution implemented; real browser/API execution and triggers pending |
-| M5 | Reliability and release readiness | Mock Flight Recorder and run history implemented; integrated live readiness pending |
-| M6 | Connectors and document processing | Planned |
-| M7 | Recording and reusable workflows | Planned |
-| M8 | Advanced workflow and extension platform | Planned |
-| M9 | Business and enterprise operations | Planned |
-
-The first-release priority is a controlled, end-to-end prompt-to-receipt workflow with real authorized integrations, explicit activation, and recoverable execution. Broader connector coverage and enterprise features follow demonstrated demand.
-
-### Further reading
-
-- [Product and engineering roadmap](ROADMAP.md) — scope, milestones, verification and next steps.
-- [Backend implementation plan](BACKEND_PLAN.md) — architecture, data model, HTTP APIs and operational requirements.
-- [Revised product direction](additional.md) — product boundaries and expansion decisions.
-- [Expansion addendum](Relay_Expansion_Addendum_2026-11-19.md) — historical supporting design material.
-- [M0 contracts and feasibility](docs/M0.md) — offline compatibility and live-provider gate.
-- [M1 Prompt Studio](docs/M1.md) — prototype behavior and verification.
+- [Codex implementation plan](IMPLEMENTATION_PLAN_CODEX.md) covers runtime, editor engineering, integrations, verification, and release gates.
+- [ChatGPT and GitHub implementation plan](IMPLEMENTATION_PLAN_CHATGPT.md) covers small changes you can pull and test locally.
+- [Optimization and Reliability Roadmap](OPTIMIZATION_ROADMAP.md) provides the separate performance and reliability criteria.
+- [MVP evidence](docs/MVP_PROGRESS.md) records verified results and [the archive](docs/archive/) preserves earlier planning documents.
 
 ## Troubleshooting
 
