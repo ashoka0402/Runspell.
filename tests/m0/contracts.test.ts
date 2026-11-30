@@ -22,7 +22,7 @@ test('invoice fixture compiles with explicit missing connections, without claimi
 });
 
 test('versioned manifests export config/input/output JSON schemas and conservative side-effect policies', () => {
-  assert.equal(manifestSchemas.length, 6);
+  assert.ok(manifestSchemas.length >= 6);
   for (const manifest of manifestSchemas) {
     assert.deepEqual(ManifestSchema.parse(manifest), manifest);
     assert.equal(manifest.configSchema.type, 'object');

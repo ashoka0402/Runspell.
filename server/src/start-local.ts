@@ -1,9 +1,15 @@
 import { Pool } from 'pg';
 import { buildDraftApi } from './app.js';
+import { dispatchRuntimeRun } from '../../trigger/dispatch.js';
+import { resolve } from 'node:path';
+import { localDemoRecorder } from './recording/local-demo.js';
 import { resolveOidcActor } from './database.js';
 import { buildOidcAuthenticator } from './oidc.js';
 import { buildClerkAuthenticator } from './clerk-auth.js';
-import { exposeLocalClerk, localClerkConfig, localClerkParties } from './local-clerk.js';
+import {
+  allowLocalPreview, assertLocalPreviewDatabase, exposeLocalClerk, localClerkConfig,
+  localClerkParties, localPreviewActorId, localWorkspaceId,
+} from './local-clerk.js';
 
 function setting(name: string) {
   const value = process.env[name]?.trim();
@@ -11,9 +17,22 @@ function setting(name: string) {
   return value;
 }
 
+function credentialKey() {
+  const value = process.env.RUNSPELL_CREDENTIAL_KEY;
+  if (!value) return undefined;
+  const key = Buffer.from(value, 'base64');
+  if (key.length !== 32 || key.toString('base64') !== value) throw new Error('RUNSPELL_CREDENTIAL_KEY must encode exactly 32 random bytes in canonical base64.');
+  return key;
+}
+
 async function start() {
   const connectionString = setting('RUNSPELL_DATABASE_URL');
   const identityConnectionString = setting('RUNSPELL_IDENTITY_DATABASE_URL');
+  const localPreview = process.env.RUNSPELL_LOCAL_PREVIEW_WITHOUT_SIGN_IN === 'true';
+  if (localPreview) {
+    assertLocalPreviewDatabase(connectionString, 'runspell_api_local');
+    assertLocalPreviewDatabase(identityConnectionString, 'runspell_identity_local');
+  }
   const publishableKey = process.env.CLERK_PUBLISHABLE_KEY?.trim();
   const clerk = publishableKey ? localClerkConfig(publishableKey) : undefined;
   const oidc = clerk ? undefined : {
@@ -24,26 +43,43 @@ async function start() {
   const allowedOrigins = (process.env.RUNSPELL_ALLOWED_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean);
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 3000, max: 5 });
   const identityPool = new Pool({ connectionString: identityConnectionString, connectionTimeoutMillis: 3000, max: 3 });
-  for (const connectionPool of [pool, identityPool]) {
+  const webhookPool = process.env.RUNSPELL_MOCK_DATABASE_URL ? new Pool({ connectionString: process.env.RUNSPELL_MOCK_DATABASE_URL, connectionTimeoutMillis: 3000, max: 2 }) : undefined;
+  for (const connectionPool of [pool, identityPool, ...(webhookPool ? [webhookPool] : [])]) {
     connectionPool.on('error', () => console.error('A Runspell database connection closed unexpectedly.'));
   }
 
   let app;
   try {
     const resolveActor = (issuer: string, subject: string) => resolveOidcActor(identityPool, issuer, subject);
-    const authenticate = clerk
+    const verifyIdentity = clerk
       ? buildClerkAuthenticator({ issuer: clerk.frontendApi, authorizedParties: localClerkParties, resolveActor })
       : buildOidcAuthenticator({ ...oidc!, resolveActor });
-    app = buildDraftApi({ pool, authenticate, allowedOrigins });
-    if (clerk) exposeLocalClerk(app, clerk);
+    app = buildDraftApi({
+      pool, allowedOrigins,
+      runtime: {
+        webhookPool,
+        artifactDirectory: resolve(process.env.RUNSPELL_ARTIFACT_DIRECTORY ?? '.runtime/artifacts'),
+        approvedEmailRecipients: (process.env.RUNSPELL_APPROVED_EMAIL_RECIPIENTS ?? '').split(',').map(value => value.trim()).filter(Boolean),
+        encryptionKey: credentialKey(),
+        liveEnabled: process.env.RUNSPELL_ENABLE_LIVE === 'true' && process.env.RUNSPELL_FREE_ALLOWANCE_VERIFIED === 'true' && process.env.RUNSPELL_NETWORK_POLICY_VERIFIED === 'true',
+        dispatch: process.env.TRIGGER_SECRET_KEY ? dispatchRuntimeRun : undefined,
+      },
+      recordingSessionFactory: process.env.RUNSPELL_ENABLE_LOCAL_DEMO_RECORDING === 'true' ? localDemoRecorder(pool) : undefined,
+      authenticate: async (request) => localPreview && allowLocalPreview(request)
+        ? localPreviewActorId : verifyIdentity(request),
+      previewMembership: localPreview ? { actorId: localPreviewActorId, workspaceId: localWorkspaceId } : undefined,
+    });
+    if (localPreview) exposeLocalClerk(app, { provider: 'local-preview' });
+    else if (clerk) exposeLocalClerk(app, clerk);
     app.addHook('onClose', async () => {
-      await Promise.all([pool.end(), identityPool.end()]);
+      await Promise.all([pool.end(), identityPool.end(), webhookPool?.end()]);
     });
     const address = await app.listen({ host: '127.0.0.1', port: 8002 });
     console.log(`Runspell API is listening at ${address}`);
+    if (localPreview) console.log('Temporary local read-only run history preview is enabled.');
   } catch {
     if (app) await app.close();
-    else await Promise.all([pool.end(), identityPool.end()]);
+    else await Promise.all([pool.end(), identityPool.end(), webhookPool?.end()]);
     throw new Error('Unable to start the local API. Check its configuration and loopback port 8002.');
   }
 

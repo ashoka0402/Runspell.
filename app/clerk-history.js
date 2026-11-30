@@ -12,8 +12,8 @@ function clerkHistoryPage() {
   if (!clerkHistoryAllowed()) return '';
   return `<section id="clerk-history" class="card wide-card">
     <div class="recorder-import">
-      <div><h2>Workspace run history</h2><p>Sign in with Clerk to view runs shared with your workspace.</p></div>
-      <button type="button" class="blackbtn" data-clerk-sign-in>Sign in with Clerk</button>
+      <div><h2>Workspace run history</h2><p data-history-mode>Browse runs from the local Runspell API.</p></div>
+      <button type="button" class="blackbtn" data-clerk-sign-in>Open run history</button>
       <button type="button" class="whitebtn" data-clerk-sign-out hidden>Sign out</button>
     </div>
     <p role="status" class="recorder-status"></p>
@@ -61,8 +61,7 @@ function clerkHistoryScript(url, publishableKey) {
   });
 }
 
-async function loadClerkHistory() {
-  const config = await clerkHistoryRequest('/auth/config');
+async function loadClerkHistory(config) {
   const encoded = /^pk_test_([A-Za-z0-9+/_-]+={0,2})$/.exec(config.publishableKey);
   if (config.provider !== 'clerk' || !encoded) throw new Error('Configure a Clerk development instance in the local API.');
   const host = atob(encoded[1].replaceAll('-', '+').replaceAll('_', '/'));
@@ -81,6 +80,7 @@ function mountClerkHistory() {
   if (!root) return;
   const signIn = root.querySelector('[data-clerk-sign-in]');
   const signOut = root.querySelector('[data-clerk-sign-out]');
+  const mode = root.querySelector('[data-history-mode]');
   const feedback = root.querySelector('[role=status]');
   const browse = root.querySelector('.clerk-history-list');
   const workspace = root.querySelector('select');
@@ -88,6 +88,7 @@ function mountClerkHistory() {
   const more = root.querySelector('[data-clerk-load-more]');
   const receipt = root.querySelector('#clerk-history-result');
   let clerk, session, unsubscribe, nextCursor;
+  let localPreview = false;
   let context = 0;
   let receiptRequest = 0;
   let disposed = false;
@@ -100,7 +101,8 @@ function mountClerkHistory() {
     receipt.replaceChildren();
   }
 
-  async function authenticated(path) {
+  async function historyRequest(path) {
+    if (localPreview && mounted()) return clerkHistoryRequest(path);
     const active = session;
     const token = await active?.getToken();
     if (!token || !mounted() || active !== session) throw new Error('Sign in with Clerk to view runs.');
@@ -113,7 +115,7 @@ function mountClerkHistory() {
     const revision = context;
     feedback.textContent = 'Loading run evidence…';
     try {
-      const evidence = await authenticated(`/workspaces/${workspace.value}/runs/${id}/evidence`);
+      const evidence = await historyRequest(`/workspaces/${workspace.value}/runs/${id}/evidence`);
       if (!current(revision) || selected !== receiptRequest) return;
       if (!isFlightReceipt(evidence) || evidence.runId !== id) throw new Error('The run receipt could not be read.');
       showFlightReceipt(receipt, evidence);
@@ -134,7 +136,7 @@ function mountClerkHistory() {
     feedback.textContent = 'Loading workspace runs…';
     try {
       const query = nextCursor ? `?after=${nextCursor}` : '';
-      const page = await authenticated(`/workspaces/${workspace.value}/runs${query}`);
+      const page = await historyRequest(`/workspaces/${workspace.value}/runs${query}`);
       if (!current(revision)) return;
       for (const run of page.runs) {
         if (!clerkHistoryUuid.test(run.id) || !Object.hasOwn(receiptStatuses, run.status)) continue;
@@ -160,21 +162,21 @@ function mountClerkHistory() {
     }
   }
 
-  async function useSession(next) {
-    if (next?.id === session?.id && session !== undefined) return;
-    const revision = ++context;
-    session = next ?? null;
-    signIn.hidden = !!session;
-    signOut.hidden = !session;
+  function clearWorkspaces() {
+    context++;
     browse.hidden = true;
     workspace.replaceChildren();
     list.replaceChildren();
     clearReceipt();
     feedback.textContent = '';
-    if (!session) return;
+  }
+
+  async function loadWorkspaces() {
+    clearWorkspaces();
+    const revision = context;
     feedback.textContent = 'Loading workspace access…';
     try {
-      const account = await authenticated('/me');
+      const account = await historyRequest('/me');
       if (!current(revision)) return;
       for (const membership of account.workspaces) {
         if (!clerkHistoryUuid.test(membership.id)) continue;
@@ -191,11 +193,34 @@ function mountClerkHistory() {
     }
   }
 
+  async function useSession(next) {
+    if (localPreview || (next?.id === session?.id && session !== undefined)) return;
+    session = next ?? null;
+    signIn.hidden = !!session;
+    signOut.hidden = !session;
+    if (session) await loadWorkspaces();
+    else clearWorkspaces();
+  }
+
   signIn.addEventListener('click', async () => {
     signIn.disabled = true;
-    feedback.textContent = 'Opening Clerk…';
+    feedback.textContent = 'Opening run history…';
     try {
-      clerkHistoryLoading ??= loadClerkHistory().catch((error) => {
+      const config = await clerkHistoryRequest('/auth/config');
+      if (!mounted()) return;
+      localPreview = config.provider === 'local-preview';
+      signOut.hidden = true;
+      if (localPreview) {
+        mode.textContent = 'Local preview. No sign-in required.';
+        signIn.textContent = 'Refresh run history';
+        await loadWorkspaces();
+        return;
+      }
+      clearWorkspaces();
+      mode.textContent = 'Sign in with Clerk to view runs shared with your workspace.';
+      signIn.textContent = 'Sign in with Clerk';
+      feedback.textContent = 'Opening Clerk…';
+      clerkHistoryLoading ??= loadClerkHistory(config).catch((error) => {
         clerkHistoryLoading = undefined;
         throw error;
       });
@@ -210,7 +235,7 @@ function mountClerkHistory() {
         clerk.openSignIn({ forceRedirectUrl: `${location.origin}${location.pathname}#/runs/recorder` });
       }
     } catch {
-      if (mounted()) feedback.textContent = 'Unable to start Clerk. Check the local API and Clerk development configuration.';
+      if (mounted()) feedback.textContent = 'Unable to open workspace run history. Check the local Runspell API configuration.';
     } finally {
       signIn.disabled = false;
     }

@@ -11,13 +11,13 @@ type MockStep = {
   output?: Record<string, unknown>;
 };
 
-const simulatedOutputs = {
+const simulatedOutputs: Partial<Record<ActionType, Record<string, unknown>>> = {
   'browser.navigate': { url: 'https://mock.example/invoice' },
   'browser.read_invoice': { invoiceId: 'MOCK-INV-001', amount: 64_000 },
   'human.approval': { approved: true },
   'browser.download': { artifactId: 'mock-artifact' },
   'api.request': { status: 200, externalId: 'mock-notification' },
-} satisfies Record<Exclude<ActionType, 'condition.compare'>, Record<string, unknown>>;
+};
 
 export function executeMockWorkflow(input: unknown): {
   evidence: 'simulated';
@@ -49,7 +49,7 @@ export function executeMockWorkflow(input: unknown): {
 
     const stepStartedAt = performance.now();
     const inputs = Object.fromEntries(Object.entries(node.inputs).map(([field, binding]) => [
-      field, binding.kind === 'literal' ? binding.value : outputs.get(binding.nodeId)?.[binding.field],
+      field, binding.kind === 'literal' ? binding.value : binding.kind === 'output' ? outputs.get(binding.nodeId)?.[binding.field] : undefined,
     ]));
     let output: Record<string, unknown>;
     if (actionType === 'condition.compare') {
@@ -60,6 +60,7 @@ export function executeMockWorkflow(input: unknown): {
     } else {
       const action = actionRegistry[actionType];
       action.input.parse(inputs);
+      if (!simulatedOutputs[actionType]) throw new Error('MOCK_ACTION_UNSUPPORTED');
       output = action.output.parse(simulatedOutputs[actionType]);
     }
     outputs.set(nodeId, output);

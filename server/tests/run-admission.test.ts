@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { canonicalWorkflow } from '../../shared/fingerprint.js';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 import { invoicePolicy, invoiceWorkflow } from '../../fixtures/m0/invoice.js';
@@ -27,6 +28,7 @@ type MockReceipt = Omit<Run, 'status'> & {
 };
 
 const { id: _fixtureId, workspaceId: _fixtureWorkspaceId, ...definition } = invoiceWorkflow;
+const digest = (workflow: Workflow) => createHash('sha256').update(canonicalWorkflow(workflow)).digest('hex');
 
 test('mock run admission pins revisions and concurrent workers dispatch each accepted run once', async (t) => {
   const port = Number(process.env.RUNSPELL_TEST_PG_PORT);
@@ -105,7 +107,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     payload: { prompt: 'Prepare the synthetic invoice workflow for mock testing.' },
   });
   assert.equal(generated.statusCode, 201, generated.body);
-  const { status, draft } = generated.json<{ status: string; draft: { id: string } }>();
+  const { status, draft } = generated.json<{ status: string; draft: { id: string; definition: Workflow } }>();
   assert.equal(status, 'ready');
   const workflowId = draft.id;
   const validationPath = `${collection}/${workflowId}/validate`;
@@ -245,6 +247,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     runId: cancelCandidate.id,
     workflowId,
     workflowVersion: { id: v2.id, number: v2.versionNumber, draftRevision: v2.draftRevision },
+    workflowDigest: digest({ ...draft.definition, name: changedName }),
     mode: 'mock',
     status: 'cancelled',
     evidence: 'simulated',
@@ -275,6 +278,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     runId: initialRun.id,
     workflowId,
     workflowVersion: { id: v1.id, number: v1.versionNumber, draftRevision: v1.draftRevision },
+    workflowDigest: digest(draft.definition),
     mode: 'mock',
     status: 'accepted',
     evidence: 'pending',
@@ -378,6 +382,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
       runId: run.id,
       workflowId,
       workflowVersion: { id: version.id, number: version.versionNumber, draftRevision: version.draftRevision },
+      workflowDigest: digest({ ...draft.definition, name: version.id === v2.id ? changedName : draft.definition.name }),
       mode: 'mock',
       status: 'succeeded',
       evidence: 'simulated',
@@ -426,6 +431,7 @@ test('mock run admission pins revisions and concurrent workers dispatch each acc
     runId: failedRun.id,
     workflowId,
     workflowVersion: { id: v2.id, number: v2.versionNumber, draftRevision: v2.draftRevision },
+    workflowDigest: digest({ ...draft.definition, name: changedName }),
     mode: 'mock',
     status: 'failed',
     evidence: 'simulated',

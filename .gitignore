@@ -5,6 +5,7 @@ node_modules/
 .trigger/
 .preview/
 .phase0/
+.runtime/
 playwright-report/
 test-results/
 __pycache__/

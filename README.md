@@ -252,7 +252,7 @@ Keep the Python preview server running. The isolated canvas bundle is generated 
 | Prompt Studio | [localhost:8000/app/#/studio](http://localhost:8000/app/#/studio) |
 | Flight Recorder | [localhost:8000/app/#/runs/recorder](http://localhost:8000/app/#/runs/recorder) |
 
-Prompt Studio is currently fixture-based. The preview stores local drafts in browser storage, retaining the existing `brisko.workflow.drafts` key for compatibility.
+Prompt Studio offers an offline invoice fixture and a connected editor. The preview stores local drafts in browser storage, retaining the existing `brisko.workflow.drafts` key for compatibility. Use **Sign in / load workspaces** in Connected Prompt Studio to work with the configured local API.
 
 ## Backend setup
 
@@ -325,7 +325,9 @@ Run the synthetic smoke check:
 npm run test:gemini-live
 ```
 
-This sends one fixed synthetic prompt to Gemini and validates the candidate draft locally. It may consume provider quota. The ordinary automated tests simulate model responses, and the browser Studio does not yet call the live planner. Disable the flag when live model calls are not needed.
+This sends one fixed synthetic prompt to Gemini and validates the candidate draft locally. It may consume provider quota. Connected Prompt Studio uses the authenticated planner when configured. Verify free allowance and disable paid overages before using either entry point under the $0 limit. The ordinary automated tests simulate model responses.
+
+For the controlled invoice fixture, set a private `RUNSPELL_DEMO_RECEIVER_TOKEN` and run `npm run demo:local`. It serves the test portal and receiver on loopback port `8003`. See [MVP progress and acceptance gates](docs/MVP_PROGRESS.md) before enabling the live runtime.
 
 ### 6. Dispatch a pending mock run
 

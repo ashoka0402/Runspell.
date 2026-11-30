@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,19 +49,12 @@ try {
     '-c', 'CREATE ROLE runspell_identity_lookup NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS',
     '-c', 'CREATE ROLE runspell_test_identity LOGIN NOINHERIT',
     '-c', 'GRANT runspell_identity_lookup TO runspell_test_identity',
-    '-f', 'server/migrations/001_workspace_workflows.sql',
-    '-f', 'server/migrations/002_workflow_ids.sql',
-    '-f', 'server/migrations/003_ai_generations.sql',
-    '-f', 'server/migrations/004_mock_run_admission.sql',
-    '-f', 'server/migrations/005_mock_dispatch.sql',
-    '-f', 'server/migrations/006_identity_lookup.sql',
-    '-f', 'server/migrations/007_scoped_generation_ids.sql',
-    '-f', 'server/migrations/008_connection_records.sql',
-    '-f', 'server/migrations/009_mock_cancellation.sql',
+    ...readdirSync(join(root, 'server/migrations')).filter(name => /^\d+_.+\.sql$/.test(name)).sort().flatMap(name => ['-f', `server/migrations/${name}`]),
     '-f', 'server/tests/workspace-isolation.sql',
   ]);
   run(process.execPath, ['--import', 'tsx', '--test', 'server/tests/workflows-api.test.ts', 'server/tests/planner-api.test.ts',
-    'server/tests/run-admission.test.ts', 'server/tests/run-history.test.ts', 'server/tests/connections.test.ts'], {
+    'server/tests/run-admission.test.ts', 'server/tests/run-history.test.ts', 'server/tests/connections.test.ts',
+    ...readdirSync(join(root, 'server/tests')).filter(name => name.endsWith('.db.ts')).map(name => `server/tests/${name}`)], {
     ...postgresEnv, RUNSPELL_TEST_PG_PORT: String(port),
   });
 } finally {

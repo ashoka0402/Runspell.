@@ -79,7 +79,7 @@ test('local Clerk sign-in loads workspace runs and displays authorized evidence'
   await expect(page.getByLabel('Open receipt', { exact: true })).toBeVisible();
   expect(requests).toEqual([]);
   const history = page.locator('#clerk-history');
-  await history.getByRole('button', { name: 'Sign in with Clerk' }).click();
+  await history.getByRole('button', { name: 'Open run history' }).click();
   await expect(history.getByLabel('Workspace', { exact: true })).toHaveValue(workspace);
   await history.getByRole('button', { name: `View run ${run}`, exact: true }).click();
   await expect(history.getByText('No external action attempted')).toBeVisible();
@@ -88,4 +88,47 @@ test('local Clerk sign-in loads workspace runs and displays authorized evidence'
   await history.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(history.getByText('No external action attempted')).toHaveCount(0);
   await expect(history.getByRole('list', { name: 'Workspace runs' })).toBeHidden();
+});
+
+test('explicit no-sign-in preview shows workspace runs without loading Clerk', async ({ page, baseURL }) => {
+  const requests: string[] = [];
+  await page.route(`${preview}/**`, (route) => route.fetch({
+    url: route.request().url().replace(preview, baseURL!),
+  }).then((response) => route.fulfill({ response })));
+  await page.route('**/npm/@clerk/**', async (route) => {
+    requests.push('Clerk SDK');
+    await route.abort();
+  });
+  await page.route(`${api}/**`, async (route) => {
+    const path = route.request().url().slice(api.length);
+    requests.push(path);
+    const headers = await route.request().allHeaders();
+    expect(headers.authorization).toBeUndefined();
+    expect(headers.cookie).toBeUndefined();
+    let json: unknown;
+    if (path === '/auth/config') json = { provider: 'local-preview' };
+    else if (path === '/me') json = { workspaces: [{ id: workspace, name: 'Example Workspace', role: 'viewer' }] };
+    else if (path === `/workspaces/${workspace}/runs`) {
+      json = { runs: [{ id: run, status: 'accepted', createdAt: acceptedAt }], nextCursor: null };
+    } else {
+      expect(path).toBe(`/workspaces/${workspace}/runs/${run}/evidence`);
+      json = {
+        schemaVersion: 1, runId: run, workflowId: nextRun, workflowVersion: { id: workspace, number: 1, draftRevision: 0 },
+        mode: 'mock', status: 'accepted', evidence: 'pending', externalOutcome: 'not_attempted',
+        acceptedAt, finishedAt: null, timeline: [{ kind: 'accepted', at: acceptedAt }],
+      };
+    }
+    await route.fulfill({ headers: { 'Access-Control-Allow-Origin': preview }, json });
+  });
+
+  await page.goto(`${preview}/app/#/runs/recorder`);
+  const history = page.locator('#clerk-history');
+  await history.getByRole('button', { name: 'Open run history' }).click();
+  await expect(history.getByText('Local preview. No sign-in required.')).toBeVisible();
+  await expect(history.getByRole('button', { name: 'Sign out', exact: true })).toBeHidden();
+  await expect(history.getByLabel('Workspace', { exact: true })).toHaveValue(workspace);
+  await history.getByRole('button', { name: `View run ${run}`, exact: true }).click();
+  await expect(history.getByText('No external action attempted')).toBeVisible();
+  await expect(page.getByLabel('Open receipt', { exact: true })).toBeVisible();
+  expect(requests).not.toContain('Clerk SDK');
 });

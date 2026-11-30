@@ -38,6 +38,7 @@ test('mock authoring saves a real draft, validates edits, and never calls action
   await expect(page.getByText('Offline prototype', { exact: true })).toBeVisible();
   await expect(page.getByText('Mock planner', { exact: true })).toBeVisible();
   await buildExample(page);
+  await page.getByRole('tab', { name: 'Node Inspector', exact: true }).click();
   await expect(page.getByText('No accounts are connected in this prototype.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Activate unavailable', exact: true })).toBeDisabled();
 
@@ -67,20 +68,25 @@ test('reviewed suggestions can be rejected or accepted and stale proposals canno
   await buildExample(page);
   const initial = await saved(page);
   await page.getByRole('textbox', { name: 'Ask for a mock suggestion', exact: true }).fill('Change threshold to 25000');
+  await page.getByRole('tab', { name: 'Prompt Studio', exact: true }).click();
   await page.getByRole('button', { name: 'Suggest edit', exact: true }).click();
   await expect(page.getByText('Threshold: 25000', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reject change', exact: true }).click();
   expect((await saved(page)).snapshot.revision).toBe(initial.snapshot.revision);
 
+  await page.getByRole('tab', { name: 'Prompt Studio', exact: true }).click();
   await page.getByRole('button', { name: 'Suggest edit', exact: true }).click();
   await selectStep(page, 'Read invoice fields');
   await page.getByRole('textbox', { name: 'Step label', exact: true }).fill('Keep this manual edit');
   await page.getByRole('button', { name: 'Save step changes', exact: true }).click();
+  await page.getByRole('tab', { name: 'Prompt Studio', exact: true }).click();
   await page.getByRole('button', { name: 'Accept change', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText(/draft changed/i);
   expect((await saved(page)).snapshot.workflow.nodes.find(node => node.id === 'check_amount')?.config.threshold).toBe(50000);
 
+  await page.getByRole('tab', { name: 'Prompt Studio', exact: true }).click();
   await page.getByRole('button', { name: 'Suggest edit', exact: true }).click();
+  await page.getByRole('tab', { name: 'Prompt Studio', exact: true }).click();
   await page.getByRole('button', { name: 'Accept change', exact: true }).click();
   await expect.poll(async () => (await saved(page)).snapshot.workflow.nodes.find(node => node.id === 'check_amount')?.config.threshold).toBe(25000);
   expect((await saved(page)).snapshot.workflow.nodes.find(node => node.id === 'read_invoice')?.label).toBe('Keep this manual edit');
@@ -124,6 +130,7 @@ test('legacy and canonical imports are explicit and preserve legacy source data'
   const legacy = JSON.stringify({ blank: { name: 'My blank draft', steps: [] }, unsupported: { name: 'Old module draft', steps: [{ app: 'Storefront' }] } });
   await page.addInitScript(({ key, value }) => { if (localStorage.getItem(key) === null) localStorage.setItem(key, value); }, { key: legacyKey, value: legacy });
   await openStudio(page);
+  await page.getByRole('tab', { name: 'Node Inspector', exact: true }).click();
   await page.getByText('Import an existing draft', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Existing browser draft', exact: true }).selectOption('unsupported');
   await page.getByRole('button', { name: 'Import selected local draft', exact: true }).click();

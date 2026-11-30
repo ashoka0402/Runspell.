@@ -39,8 +39,8 @@ test('invalid, non-session, pending and impersonated tokens never reach actor lo
   const authenticate = buildClerkAuthenticator({
     ...options, resolveActor: async () => assert.fail('An invalid Clerk token reached actor lookup'),
   });
-  const now = Math.floor(Date.now() / 1000);
   const otherKey = await generateKeyPair('RS256');
+  const now = Math.floor(Date.now() / 1000);
   const machineJwt = mint({ sub: 'mch_123', sid: undefined }, { cat: 'cl_B7d4PD333AAA' });
   const symmetricJwt = new SignJWT({
     iss: issuer, sub: 'user_123', sid: 'sess_123', azp: origin, v: 2,
@@ -61,7 +61,7 @@ test('invalid, non-session, pending and impersonated tokens never reach actor lo
     mint({ nbf: now + 60 }),
     mint({ nbf: undefined }),
     mint({ exp: now - 1 }),
-    mint({ exp: now + 301 }),
+    mint({ iat: now, exp: now + 301 }),
     mint({ iat: now + 60 }),
     mint({ iat: undefined }),
     mint({}, { typ: 'at+jwt' }),

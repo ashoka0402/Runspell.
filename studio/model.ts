@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  actionRegistry, compileWorkflow, ContractError, createDraftSnapshot, DraftEventSchema,
+  actionRegistry, compileWorkflow, CompilePolicySchema, ContractError, createDraftSnapshot, DraftEventSchema,
   DraftSnapshotSchema, NodeSchema, replayDraftEvents, WorkflowSchema,
-  type ActionType, type DraftEvent, type DraftSnapshot, type Workflow,
+  type CompilePolicy, type ActionType, type DraftEvent, type DraftSnapshot, type Workflow,
 } from '../shared/index.js';
 import { invoicePolicy, invoiceWorkflow } from '../fixtures/m0/invoice.js';
 
@@ -12,6 +12,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 const PositionSchema = z.strictObject({ x: z.number().finite().min(-10000).max(10000), y: z.number().finite().min(-10000).max(10000) });
 export const StudioDocumentSchema = z.strictObject({
+  editingPolicy: CompilePolicySchema.optional(),
   version: z.literal(1), storageRevision: z.number().int().nonnegative(),
   prompt: z.string().max(2000), assumptions: z.array(z.string().max(500)).max(12),
   snapshot: DraftSnapshotSchema, pendingEvents: z.array(DraftEventSchema).max(1000),
@@ -25,23 +26,23 @@ const fail = (code: string, message: string): never => { throw new ContractError
 const clone = <T>(value: T): T => structuredClone(value);
 const id = () => globalThis.crypto.randomUUID();
 
-function validatePartial(workflow: Workflow) {
+function validatePartial(workflow: Workflow, policy: CompilePolicy = invoicePolicy) {
   WorkflowSchema.parse(workflow);
-  if (workflow.workspaceId !== invoicePolicy.workspaceId) fail('WORKSPACE_MISMATCH', 'This offline studio only accepts the fixture workspace.');
+  if (workflow.workspaceId !== policy.workspaceId) fail('WORKSPACE_MISMATCH', 'The workflow is outside the editing workspace.');
   if (new Set(workflow.nodes.map(node => node.id)).size !== workflow.nodes.length) fail('DUPLICATE_ID', 'Duplicate node ID.');
   for (const node of workflow.nodes) {
     if (!Object.hasOwn(actionRegistry, node.actionType)) fail('UNSUPPORTED_ACTION', `Unsupported fixture action: ${node.actionType}`);
     actionRegistry[node.actionType as ActionType].config.parse(node.config);
-    if ('url' in node.config && !invoicePolicy.allowedOrigins.includes(new URL(node.config.url as string).origin)) fail('DESTINATION_NOT_ALLOWED', 'The destination is outside the offline fixture policy.');
+    if ('url' in node.config && !policy.allowedOrigins.includes(new URL(node.config.url as string).origin)) fail('DESTINATION_NOT_ALLOWED', 'The destination is outside the offline fixture policy.');
   }
 }
 
 function validateDocument(input: unknown): StudioDocument {
   const document = StudioDocumentSchema.parse(input);
-  validatePartial(document.snapshot.workflow);
-  if (document.snapshot.status === 'ready') compileWorkflow(document.snapshot.workflow, invoicePolicy);
+  validatePartial(document.snapshot.workflow, document.editingPolicy);
+  if (document.snapshot.status === 'ready') compileWorkflow(document.snapshot.workflow, document.editingPolicy ?? invoicePolicy);
   if (document.targetWorkflow) {
-    compileWorkflow(document.targetWorkflow, invoicePolicy);
+    compileWorkflow(document.targetWorkflow, document.editingPolicy ?? invoicePolicy);
     if (document.targetWorkflow.id !== document.snapshot.workflow.id) fail('DRAFT_IDENTITY_CHANGED', 'Stored target does not belong to this draft.');
     for (const node of document.snapshot.workflow.nodes) {
       if (!document.targetWorkflow.nodes.some(item => item.id === node.id && JSON.stringify(item) === JSON.stringify(node))) fail('SNAPSHOT_REQUIRED', 'Accepted nodes differ from the stored candidate; recover the saved draft before continuing.');
@@ -62,7 +63,7 @@ export function createStudioDocument(): StudioDocument {
   return { version: 1, storageRevision: 0, prompt: '', assumptions: [], snapshot: createDraftSnapshot(id(), workflow), pendingEvents: [], targetWorkflow: null, positions: {} };
 }
 
-function streamFor(snapshot: DraftSnapshot, target: Workflow): DraftEvent[] {
+function streamFor(snapshot: DraftSnapshot, target: Workflow, policy: CompilePolicy = invoicePolicy): DraftEvent[] {
   const events: DraftEvent[] = [];
   let revision = snapshot.revision;
   function add(type: DraftEvent['type'], payload: unknown) {
@@ -73,7 +74,7 @@ function streamFor(snapshot: DraftSnapshot, target: Workflow): DraftEvent[] {
   add('plan.started', {});
   for (const node of target.nodes) if (!snapshot.workflow.nodes.some(existing => existing.id === node.id)) add('draft.node_added', { node });
   for (const edge of target.edges) if (!snapshot.workflow.edges.some(existing => existing.id === edge.id)) add('draft.edge_added', { edge });
-  for (const requirement of compileWorkflow(target, invoicePolicy).connectionRequirements) add('draft.connection_required', { nodeId: requirement.nodeId, kind: requirement.kind });
+  for (const requirement of compileWorkflow(target, policy).connectionRequirements) add('draft.connection_required', { nodeId: requirement.nodeId, kind: requirement.kind });
   add('plan.ready', {});
   return events;
 }
@@ -84,11 +85,12 @@ function clarification(document: StudioDocument, prompt: string, question: strin
     { generationId: snapshot.generationId, eventId: `${snapshot.generationId}:1`, sequence: 1, draftRevision: snapshot.revision, type: 'plan.started', payload: {} },
     { generationId: snapshot.generationId, eventId: `${snapshot.generationId}:2`, sequence: 2, draftRevision: snapshot.revision, type: 'plan.needs_clarification', payload: { question } },
   ];
-  return { ...document, prompt, snapshot: replayDraftEvents(snapshot, events, invoicePolicy), pendingEvents: [], targetWorkflow: null };
+  return { ...document, prompt, snapshot: replayDraftEvents(snapshot, events, document.editingPolicy ?? invoicePolicy), pendingEvents: [], targetWorkflow: null };
 }
 
 export function startGeneration(input: StudioDocument, rawPrompt: string): StudioDocument {
   const document = validateDocument(input);
+  if (document.editingPolicy) fail('LIVE_DRAFT', 'Use authenticated Prompt Studio for this server draft.');
   const prompt = z.string().trim().min(1, 'Describe a workflow first.').max(2000).parse(rawPrompt);
   if (!/\binvoices?\b/i.test(prompt)) return clarification(document, prompt, 'This offline planner supports the one-invoice fixture only. Try the example prompt; real AI authoring arrives in M3.');
   if (/\b(gmail|outlook|slack|sheets|spreadsheet|refund|payment|delete|scrape|all|each|batch|multiple|daily|weekly|monday|schedule|webhook)\b|every\s+(morning|day|week)|send\s+(an?\s+)?email/i.test(prompt)) {
@@ -122,7 +124,7 @@ export function startGeneration(input: StudioDocument, rawPrompt: string): Studi
 
 export function receiveDraftEvent(input: StudioDocument, event: unknown): StudioDocument {
   const document = validateDocument(input);
-  const snapshot = replayDraftEvents(document.snapshot, [event], invoicePolicy);
+  const snapshot = replayDraftEvents(document.snapshot, [event], document.editingPolicy ?? invoicePolicy);
   return { ...document, snapshot, pendingEvents: document.pendingEvents.filter(item => item.sequence > snapshot.sequence) };
 }
 
@@ -139,14 +141,14 @@ export function cancelGeneration(input: StudioDocument): StudioDocument {
   if (document.snapshot.status === 'idle') document = advanceGeneration(document);
   const sequence = document.snapshot.sequence + 1;
   const event = { generationId: document.snapshot.generationId, eventId: `${document.snapshot.generationId}:${sequence}`, sequence, draftRevision: document.snapshot.revision, type: 'plan.cancelled', payload: {} };
-  return { ...document, snapshot: replayDraftEvents(document.snapshot, [event], invoicePolicy), pendingEvents: [] };
+  return { ...document, snapshot: replayDraftEvents(document.snapshot, [event], document.editingPolicy ?? invoicePolicy), pendingEvents: [] };
 }
 
 export function resumeGeneration(input: StudioDocument): StudioDocument {
   const document = validateDocument(input);
   if (!document.targetWorkflow || document.snapshot.status === 'ready') return document;
   const snapshot = createDraftSnapshot(id(), document.snapshot.workflow, document.snapshot.revision);
-  return { ...document, snapshot, pendingEvents: streamFor(snapshot, document.targetWorkflow) };
+  return { ...document, snapshot, pendingEvents: streamFor(snapshot, document.targetWorkflow, document.editingPolicy) };
 }
 
 export const reconnectGeneration = resumeGeneration;
@@ -161,12 +163,12 @@ export function editNode(input: StudioDocument, nodeId: string, edit: { label: s
   const node = NodeSchema.parse({ ...workflow.nodes[index], label: edit.label, config: edit.config });
   actionRegistry[node.actionType as ActionType].config.parse(node.config);
   workflow.nodes[index] = node;
-  validatePartial(workflow);
-  if (document.snapshot.status === 'ready') compileWorkflow(workflow, invoicePolicy);
+  validatePartial(workflow, document.editingPolicy);
+  if (document.snapshot.status === 'ready') compileWorkflow(workflow, document.editingPolicy ?? invoicePolicy);
   const targetWorkflow = document.targetWorkflow ? clone(document.targetWorkflow) : null;
   if (targetWorkflow) {
     targetWorkflow.nodes[targetWorkflow.nodes.findIndex(item => item.id === nodeId)] = node;
-    compileWorkflow(targetWorkflow, invoicePolicy);
+    compileWorkflow(targetWorkflow, document.editingPolicy ?? invoicePolicy);
   }
   return { ...document, snapshot: { ...document.snapshot, workflow, revision: document.snapshot.revision + 1 }, targetWorkflow };
 }
@@ -199,7 +201,7 @@ export function proposeEdit(input: StudioDocument, rawPrompt: string): Proposal 
     description = 'Change fixture trigger kind only. Timing and actual webhook endpoints remain unconfigured.';
     workflow.triggers = [{ id: 'fixture_start', type: after as 'manual' | 'schedule' | 'webhook' }];
   } else return fail('UNSUPPORTED_EDIT', 'Mock suggestions support: change threshold to 25000; rename workflow to Vendor invoices; rename node read_invoice to Read vendor invoice; switch trigger to webhook.');
-  compileWorkflow(workflow, invoicePolicy);
+  compileWorkflow(workflow, document.editingPolicy ?? invoicePolicy);
   return { generationId: document.snapshot.generationId, expectedRevision: document.snapshot.revision, before, after, description, workflow };
 }
 
@@ -208,7 +210,7 @@ export function acceptProposal(input: StudioDocument, proposal: Proposal): Studi
   if (proposal.generationId !== document.snapshot.generationId || proposal.expectedRevision !== document.snapshot.revision || document.snapshot.status !== 'ready') fail('REVISION_CONFLICT', 'The draft changed since this suggestion. Request a new suggestion.');
   const workflow = WorkflowSchema.parse(proposal.workflow);
   if (workflow.id !== document.snapshot.workflow.id || workflow.workspaceId !== document.snapshot.workflow.workspaceId) fail('DRAFT_IDENTITY_CHANGED', 'A suggestion cannot replace the draft identity.');
-  compileWorkflow(workflow, invoicePolicy);
+  compileWorkflow(workflow, document.editingPolicy ?? invoicePolicy);
   return { ...document, snapshot: { ...document.snapshot, workflow, revision: document.snapshot.revision + 1 }, targetWorkflow: clone(workflow), pendingEvents: [] };
 }
 
@@ -218,8 +220,33 @@ export function setNodePosition(input: StudioDocument, nodeId: string, position:
   return { ...document, positions: { ...document.positions, [nodeId]: PositionSchema.parse(position) } };
 }
 
-export function importWorkflow(input: StudioDocument, imported: unknown, expectedRevision: number): StudioDocument {
+// Manual edits may be incomplete; full compilation is still required before execution.
+export function replaceCanvasGraph(input: StudioDocument, workflow: Workflow, positions: StudioDocument['positions']): StudioDocument {
   const document = validateDocument(input);
+  if (workflow.id !== document.snapshot.workflow.id || workflow.workspaceId !== document.snapshot.workflow.workspaceId) fail('DRAFT_IDENTITY_CHANGED', 'Canvas edits cannot replace workflow identity.');
+  validatePartial(workflow, document.editingPolicy);
+  if (JSON.stringify(workflow) === JSON.stringify(document.snapshot.workflow)) return { ...document, positions };
+  const ids = new Set(workflow.nodes.map(node => node.id));
+  const visiting = new Set<string>(), visited = new Set<string>();
+  function visit(nodeId: string) {
+    if (visiting.has(nodeId)) fail('CYCLIC_GRAPH', 'Canvas connections cannot create a cycle.');
+    if (visited.has(nodeId)) return;
+    visiting.add(nodeId);
+    for (const edge of workflow.edges.filter(edge => edge.source === nodeId)) {
+      if (!ids.has(edge.target)) fail('INVALID_EDGE', 'Unknown connection endpoint.');
+      visit(edge.target);
+    }
+    visiting.delete(nodeId); visited.add(nodeId);
+  }
+  if (new Set(workflow.edges.map(edge => edge.id)).size !== workflow.edges.length || workflow.edges.some(edge => !ids.has(edge.source))) fail('INVALID_EDGE', 'Duplicate or missing connection endpoint.');
+  for (const node of workflow.nodes) visit(node.id);
+  const snapshot = createDraftSnapshot(id(), workflow, document.snapshot.revision + 1);
+  return { ...document, snapshot, positions, pendingEvents: [], targetWorkflow: null };
+}
+
+export function importWorkflow(input: StudioDocument, imported: unknown, expectedRevision: number, editingPolicy?: CompilePolicy): StudioDocument {
+  const document = validateDocument(input);
+  if (editingPolicy) document.editingPolicy = CompilePolicySchema.parse(editingPolicy);
   if (expectedRevision !== document.snapshot.revision) fail('REVISION_CONFLICT', 'Reload the draft before importing.');
   let workflow: Workflow;
   if (imported && typeof imported === 'object' && 'steps' in imported) {
@@ -228,14 +255,14 @@ export function importWorkflow(input: StudioDocument, imported: unknown, expecte
     workflow = { ...clone(invoiceWorkflow), id: document.snapshot.workflow.id, name: legacy.name, nodes: [], edges: [] };
   } else {
     workflow = WorkflowSchema.parse(imported);
-    validatePartial(workflow);
-    if (workflow.nodes.length) compileWorkflow(workflow, invoicePolicy);
+    validatePartial(workflow, document.editingPolicy);
+    if (workflow.nodes.length) compileWorkflow(workflow, document.editingPolicy ?? invoicePolicy);
     else if (workflow.edges.length) fail('INVALID_EDGE', 'An empty workflow cannot contain edges.');
-    workflow.id = document.snapshot.workflow.id;
+    if (!editingPolicy) workflow.id = document.snapshot.workflow.id;
   }
   const snapshot = createDraftSnapshot(id(), workflow, document.snapshot.revision + 1);
   if (workflow.nodes.length) snapshot.status = 'ready';
-  return { ...document, snapshot, targetWorkflow: workflow.nodes.length ? clone(workflow) : null, pendingEvents: [], positions: {}, assumptions: ['Explicitly imported local draft. No live account, trigger, or execution is configured.'] };
+  return { ...document, snapshot, targetWorkflow: workflow.nodes.length ? clone(workflow) : null, pendingEvents: [], positions: {}, assumptions: [editingPolicy ? 'Explicitly imported authenticated server draft; execution still requires server activation.' : 'Explicitly imported local draft. No live account, trigger, or execution is configured.'] };
 }
 
 export function inspectLegacyDrafts(raw: string | null): LegacyDraftChoice[] {

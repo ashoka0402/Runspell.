@@ -4,6 +4,7 @@ import { actionRegistry, FieldNameSchema, IdentifierSchema, type ActionType } fr
 export const BindingSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('literal'), value: z.json() }),
   z.strictObject({ kind: z.literal('output'), nodeId: IdentifierSchema, field: FieldNameSchema }),
+  z.strictObject({ kind: z.literal('trigger'), field: FieldNameSchema }),
 ]);
 export const NodeSchema = z.strictObject({
   id: IdentifierSchema, label: z.string().min(1).max(100), actionType: z.string().min(1), actionVersion: z.literal(1),
@@ -91,11 +92,11 @@ export function compileWorkflow(input: unknown, inputPolicy: unknown) {
       }
     } else if (node.connectionId) reject('UNEXPECTED_CONNECTION', `${id} does not accept a connection`);
     const shape = action.input.shape as Record<string, z.ZodType>;
-    if (Object.keys(node.inputs).some((field) => !Object.hasOwn(shape, field)) || Object.keys(shape).some((field) => !Object.hasOwn(node.inputs, field))) reject('INVALID_INPUT', `Input fields do not match ${id}`);
+    if (Object.keys(node.inputs).some((field) => !Object.hasOwn(shape, field)) || Object.keys(shape).some((field) => !shape[field]!.isOptional() && !Object.hasOwn(node.inputs, field))) reject('INVALID_INPUT', `Input fields do not match ${id}`);
     for (const [field, binding] of Object.entries(node.inputs)) {
       const expected = shape[field]!;
       if (binding.kind === 'literal') expected.parse(binding.value);
-      else {
+      else if (binding.kind === 'output') {
         const source = nodes.get(binding.nodeId);
         if (!source || binding.nodeId === id || !dominators.get(id)!.has(binding.nodeId)) throw new ContractError('INVALID_REFERENCE', `${id} requires an earlier guaranteed output`);
         if (!Object.hasOwn(actionRegistry, source.actionType)) reject('UNSUPPORTED_ACTION', source.actionType);

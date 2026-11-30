@@ -1,0 +1,199 @@
+﻿import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow, useNodesState, useViewport, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type NodeProps, type EdgeProps, type Node, type Connection } from '@xyflow/react';
+import { loadEditorPreferences, saveEditorPreferences } from '../../studio/editor-preferences';
+import { gsap } from 'gsap';
+import { Box, Globe, GitBranch, Hand, Plug, Sparkles, Terminal, Play, Undo2, Redo2 } from 'lucide-react';
+import { NodeSchema, actionRegistry, type ActionType, type Workflow } from '../../shared/index';
+import type { ElkNode } from 'elkjs';
+import { invoiceWorkflow } from '../../fixtures/m0/invoice';
+
+type Point = { x: number; y: number };
+type Graph = { workflow: Workflow; positions: Record<string, Point> };
+type Props = Graph & { generating?:boolean; replayStates?:Record<string,{status:string;durationMs?:number;attempt?:number}>; selectedId: string; select: (id: string) => void; change: (graph: Graph) => boolean; notify: (text: string) => void };
+const categories = ['Triggers','Browser Automation','API Actions','AI Processing','Logic','Human Approvals','Integrations','Outputs'];
+function categoryOf(id:string) { const prefix=id.split('.')[0]; return prefix==='browser' ? 'Browser Automation' : ['api','http'].includes(prefix) ? 'API Actions' : prefix==='ai' ? 'AI Processing' : ['condition','data'].includes(prefix) ? 'Logic' : prefix==='human' ? 'Human Approvals' : prefix==='output' ? 'Outputs' : 'Integrations'; }
+const icons = { browser: Globe, api: Terminal, human: Hand, engine: GitBranch };
+const WorkflowNode = memo(function WorkflowNode({ data, selected }: NodeProps) {
+  const zoom = useViewport().zoom;
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => { if(matchMedia('(prefers-reduced-motion: reduce)').matches || !element.current)return; const animation=gsap.from(element.current,{opacity:0,y:8,duration:.2}); return () => {animation.revert();}; }, []);
+  const action = actionRegistry[data.actionType as ActionType];
+  const recorded=data.recorded as {status:string;durationMs?:number;attempt?:number}|undefined;
+  const Icon = icons[action?.manifest.runtime ?? 'engine'];
+  const inputs = Object.keys(action?.input.shape ?? {}), outputs = Object.keys(action?.output.shape ?? {});
+  return <div ref={element} className={`studio-node-label workflow-node ${selected ? 'selected' : ''}`} data-category={categoryOf(String(data.actionType))} data-status={recorded?.status}>
+    <Handle type="target" position={Position.Top} />
+    <strong><Icon size={16} aria-hidden="true" /> {String(data.label)}</strong>
+    {zoom > .5 && <><small>{String(data.actionType)}</small><small>{data.configured ? 'Configuration valid' : 'Configuration required'} · Not executed</small></>}
+    {recorded && <small>{recorded.durationMs !== undefined ? `${recorded.durationMs} ms` : 'Duration unavailable'}{recorded.attempt !== undefined ? ` ? Attempt ${recorded.attempt}` : ''}</small>}
+    {zoom > 1.1 && <small>In: {inputs.join(', ') || 'none'} · Out: {outputs.join(', ') || 'none'}</small>}
+    {zoom > .5 && <div className="node-ports">{inputs.map((field,index) => <span key={field}><Handle id={`input:${field}`} type="target" position={Position.Left} style={{top: 35 + index * 16}} title={`Input ${field}`} />{field}</span>)}{outputs.map((field,index) => <span key={field}><Handle id={`output:${field}`} type="source" position={Position.Right} style={{top: 35 + index * 16}} title={`Output ${field}`} />{field}</span>)}</div>}
+    <Handle type="source" position={Position.Bottom} />
+  </div>;
+});
+const InsertEdge = memo(function InsertEdge(props: EdgeProps) {
+  const [fallback, x, y] = getSmoothStepPath(props);
+  const route=props.data?.route as Point[]|undefined;
+  const path=route?.length ? route.map((point,index)=>`${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ') : fallback;
+  return <><BaseEdge path={path} markerEnd={props.markerEnd} /><EdgeLabelRenderer><button type="button" className="edge-insert nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px,${y}px)` }} aria-label="Insert node on connection" onClick={() => (props.data?.insert as (() => void) | undefined)?.()}>+</button></EdgeLabelRenderer></>;
+});
+const nodeTypes = { workflow: WorkflowNode }, edgeTypes = { insert: InsertEdge };
+
+export function validConnection(workflow: Workflow, source: string, target: string): boolean {
+  if (source === target || !workflow.nodes.some(n => n.id === source) || !workflow.nodes.some(n => n.id === target)) return false;
+  if (workflow.edges.some(e => e.source === source && e.target === target)) return false;
+  const pending = [target], seen = new Set<string>();
+  while (pending.length) { const id = pending.pop()!; if (id === source) return false; if (seen.has(id)) continue; seen.add(id); pending.push(...workflow.edges.filter(e => e.source === id).map(e => e.target)); }
+  const outgoing = workflow.edges.filter(e => e.source === source);
+  return outgoing.length < (workflow.nodes.find(n => n.id === source)?.actionType === 'condition.compare' ? 2 : 1);
+}
+
+function Inner(props: Props) {
+  const flow = useReactFlow();
+  const library=useRef<HTMLDetailsElement>(null);
+  const [panels]=useState(loadEditorPreferences);
+  const viewportKey=`runspell.canvas.viewport.${props.workflow.workspaceId}.${props.workflow.id}`;
+  const restored=useRef(false);
+  useEffect(()=>{restored.current=false;try{const value=JSON.parse(localStorage.getItem(viewportKey)??'null');if(value&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&Number.isFinite(value.zoom)&&value.zoom>=.15&&value.zoom<=2){void flow.setViewport(value);restored.current=true;}}catch{}},[viewportKey]);
+  useEffect(()=>{const element=library.current;if(!element)return;let timer:ReturnType<typeof setTimeout>;const observer=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(element.open)saveEditorPreferences({libraryWidth:Math.min(300,Math.max(120,element.getBoundingClientRect().width))});},250);});observer.observe(element);return()=>{observer.disconnect();clearTimeout(timer);};},[]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const visualNodes=useRef(nodes);visualNodes.current=nodes;
+  const animateLayout=useRef(false);
+  const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
+  const [menu, setMenu] = useState<Point | null>(null);
+  const [pendingNode,setPendingNode]=useState<{type:ActionType;point?:Point}|null>(null);
+  const [configText,setConfigText]=useState('{}'),[inputsText,setInputsText]=useState('{}');
+  const [insert, setInsert] = useState<string | null>(null);
+  const [routes,setRoutes]=useState<Record<string,Point[]>>({});
+  const [usage, setUsage] = useState<Record<string, number>>(() => { try { const parsed = JSON.parse(localStorage.getItem('runspell.canvas.usage') || '{}'); return Object.fromEntries(Object.entries(parsed).filter(([key,value]) => Object.hasOwn(actionRegistry,key) && typeof value === 'number' && value >= 0)) as Record<string,number>; } catch { return {}; } });
+  const [recent, setRecent] = useState<string[]>(() => { try { const value: unknown = JSON.parse(localStorage.getItem('runspell.canvas.recent') || '[]'); return Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string' && Object.hasOwn(actionRegistry,key)).slice(0,5) : []; } catch { return []; } });
+  const [guides, setGuides] = useState<{x?:number;y?:number}>({});
+  useEffect(() => { try { localStorage.setItem('runspell.canvas.usage',JSON.stringify(usage)); localStorage.setItem('runspell.canvas.recent',JSON.stringify(recent)); } catch { props.notify('Node usage preferences could not be saved.'); } }, [usage,recent]);
+  const history = useRef<{ past: Graph[]; future: Graph[] }>({ past: [], future: [] });
+  const clipboard = useRef<Graph | null>(null);
+  useEffect(()=>{history.current={past:[],future:[]};clipboard.current=null;setRoutes({});},[props.workflow.id,props.workflow.workspaceId]);
+  const current = useRef(props); current.current = props;
+  useEffect(() => {
+    const old=visualNodes.current;
+    const targets=props.workflow.nodes.map((node, index) => {
+      const position = props.positions[node.id] ?? { x: 80, y: index * 140 };
+      const previous = old.find(n => n.id === node.id);
+      const configured = actionRegistry[node.actionType as ActionType]?.config.safeParse(node.config).success;
+      const data = { label: node.label, actionType: node.actionType, configured, recorded:props.replayStates?.[node.id] }; 
+      if (previous && previous.position.x === position.x && previous.position.y === position.y && JSON.stringify(previous.data) === JSON.stringify(data)) return { ...previous, selected: previous.id === props.selectedId || previous.selected };
+      return { id: node.id, type: 'workflow', position, data, selected: node.id === props.selectedId };
+    });
+    if(animateLayout.current && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      animateLayout.current=false;const progress={value:0};
+      const animation=gsap.to(progress,{value:1,duration:.3,ease:'power2.out',onUpdate:()=>setNodes(targets.map(node=>{const start=old.find(n=>n.id===node.id)?.position??node.position;return{...node,position:{x:start.x+(node.position.x-start.x)*progress.value,y:start.y+(node.position.y-start.y)*progress.value}};})),onComplete:()=>setNodes(targets)});
+      return()=>{animation.kill();};
+    }
+    animateLayout.current=false;setNodes(targets);
+  }, [props.workflow, props.positions, props.selectedId, props.replayStates, setNodes]);
+  useEffect(() => { if(restored.current)return;const timer=setTimeout(()=>flow.fitView({padding:.2}),50); return()=>clearTimeout(timer); },[props.workflow.nodes.length]);
+  function commit(next: Graph, record = true) {
+    const now = current.current;
+    const applied=now.change(next);
+    if (applied && record) { history.current.past.push(structuredClone({ workflow: now.workflow, positions: now.positions })); history.current.past = history.current.past.slice(-50); history.current.future = []; }
+    return applied;
+  }
+  function undo(redo = false) {
+    const from = redo ? history.current.future : history.current.past, to = redo ? history.current.past : history.current.future;
+    const next = from.pop(); if (!next) return;
+    const now = current.current;
+    if (now.change(next)) to.push(structuredClone({ workflow: now.workflow, positions: now.positions })); else from.push(next);
+  }
+  function remove() {
+    const ids = new Set(nodes.filter(n => n.selected).map(n => n.id));
+    if (!ids.size && props.selectedId) ids.add(props.selectedId);
+    const workflow = structuredClone(props.workflow);
+    if (workflow.nodes.some(n => !ids.has(n.id) && Object.values(n.inputs).some(b => b.kind === 'output' && ids.has(b.nodeId)))) { props.notify('Remove dependent output mappings before deleting these nodes.'); return; }
+    workflow.nodes = workflow.nodes.filter(n => !ids.has(n.id)); workflow.edges = workflow.edges.filter(e => !ids.has(e.source) && !ids.has(e.target));
+    commit({ workflow, positions: Object.fromEntries(Object.entries(props.positions).filter(([id]) => !ids.has(id))) }); setMenu(null);
+  }
+  function copy() { const ids = new Set(nodes.filter(n => n.selected || n.id === props.selectedId).map(n => n.id)); clipboard.current = { workflow: { ...structuredClone(props.workflow), nodes: props.workflow.nodes.filter(n => ids.has(n.id)), edges: props.workflow.edges.filter(e => ids.has(e.source) && ids.has(e.target)) }, positions: structuredClone(props.positions) }; }
+  function paste() {
+    const source = clipboard.current; if (!source?.workflow.nodes.length) return;
+    const ids = new Map(source.workflow.nodes.map(n => [n.id, `node_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`]));
+    const workflow = structuredClone(props.workflow), positions = { ...props.positions };
+    for (const node of source.workflow.nodes) { const id = ids.get(node.id)!; workflow.nodes.push({ ...structuredClone(node), id, inputs: Object.fromEntries(Object.entries(node.inputs).map(([key,b]) => [key, b.kind === 'output' && ids.has(b.nodeId) ? { ...b, nodeId: ids.get(b.nodeId)! } : b])) }); const p = source.positions[node.id] ?? { x: 0, y: 0 }; positions[id] = { x: p.x + 40, y: p.y + 40 }; }
+    workflow.edges.push(...source.workflow.edges.map(e => ({ ...e, id: `edge_${crypto.randomUUID().replaceAll('-', '').slice(0,16)}`, source: ids.get(e.source)!, target: ids.get(e.target)! })));
+    commit({ workflow, positions });
+  }
+  function defaultValue(schema: Record<string, unknown>): unknown {
+    if(schema.const!==undefined)return schema.const;
+    if(Array.isArray(schema.enum))return schema.enum[0];
+    if(schema.type==='number'||schema.type==='integer')return typeof schema.minimum==='number'?schema.minimum:0;
+    if(schema.type==='boolean')return false;
+    if(schema.type==='array')return typeof schema.minItems==='number'&&schema.minItems>0 ? [defaultValue((schema.items??{}) as Record<string,unknown>)] : [];
+    if(schema.type==='object')return Object.fromEntries(Object.entries(schema.properties??{}).map(([key,value])=>[key,defaultValue(value as Record<string,unknown>)]));
+    if(schema.type==='string')return schema.format==='email'?'replace@example.test':schema.format==='uri'?'https://example.invalid':'value';
+    return null;
+  }
+  function add(type: ActionType, point?: Point, supplied?:{config:Record<string,unknown>;inputs:unknown}) {
+    if(insert) {const edge=props.workflow.edges.find(e=>e.id===insert);if(edge && props.workflow.nodes.find(n=>n.id===edge.source)?.actionType==='condition.compare'){props.notify('Insert after the chosen branch node to preserve conditional routing.');setInsert(null);return;}}
+    const sample = invoiceWorkflow.nodes.find(n => n.actionType === type);
+    if (!sample && !supplied) {
+      const action=actionRegistry[type];setPendingNode({type,point});
+      setConfigText(JSON.stringify(defaultValue(action.manifest.configSchema),null,2));
+      setInputsText(JSON.stringify(Object.fromEntries(Object.entries(action.manifest.inputSchema.properties as Record<string,Record<string,unknown>> ?? {}).map(([key,schema])=>[key,{kind:'literal',value:defaultValue(schema)}])),null,2));return;
+    }
+    const workflow = structuredClone(props.workflow), id = `node_${crypto.randomUUID().replaceAll('-', '').slice(0,16)}`;
+    const action = actionRegistry[type];
+    const defaults = (schema: Record<string, unknown>): unknown => schema.type === 'number' ? 0 : schema.type === 'boolean' ? false : schema.type === 'object' ? {} : schema.type === 'array' ? [] : '';
+    const prepared = supplied ? NodeSchema.parse({id,label:type,actionType:type,actionVersion:1,config:action.config.parse(supplied.config),inputs:supplied.inputs}) : { ...structuredClone(sample!), id, inputs: Object.fromEntries(Object.entries(action.manifest.inputSchema.properties as Record<string, Record<string,unknown>> ?? {}).map(([key, schema]) => [key, { kind: 'literal' as const, value: defaults(schema) as string }])) };
+    workflow.nodes.push(prepared);
+    if (insert) { const edge = workflow.edges.find(e => e.id === insert); if (edge && workflow.nodes.find(n => n.id === edge.source)?.actionType !== 'condition.compare') { const target = edge.target; edge.target = id; workflow.edges.push({ id: `edge_${id}`, source: id, target }); } setInsert(null); }
+    if(!commit({ workflow, positions: { ...props.positions, [id]: point ?? flow.screenToFlowPosition({ x: 500, y: 300 }) } }))return;
+    setUsage(old => ({...old,[type]:(old[type] ?? 0)+1}));
+    setRecent(old => [type, ...old.filter(t => t !== type)].slice(0,5)); props.select(id);
+  }
+  async function layout(direction: 'DOWN' | 'RIGHT') {
+    try {
+      const Worker = (await import('./layout.worker?worker')).default;
+      const worker = new Worker();
+      const graph = await new Promise<ElkNode>((resolve, reject) => {
+        const timeout = setTimeout(() => { worker.terminate(); reject(new Error('Layout timeout')); }, 10000);
+        worker.onmessage = event => { clearTimeout(timeout); worker.terminate(); event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.graph); };
+        worker.onerror = () => { clearTimeout(timeout); worker.terminate(); reject(new Error('Layout worker failed')); };
+        worker.postMessage({ id: 'root', layoutOptions: { 'elk.algorithm': 'layered', 'elk.direction': direction, 'elk.spacing.nodeNode': '45', 'elk.layered.spacing.nodeNodeBetweenLayers': '70' }, children: props.workflow.nodes.map(n => ({ id: n.id, width: 220, height: 100 })), edges: props.workflow.edges.map(e => ({ id: e.id, sources: [e.source], targets: [e.target] })) });
+      });
+      if (current.current.workflow !== props.workflow) { props.notify('Draft changed during layout. Try again.'); return; }
+      animateLayout.current=true;
+      setRoutes(Object.fromEntries((graph.edges ?? []).flatMap(edge => { const section=edge.sections?.[0]; return section ? [[edge.id,[section.startPoint,...(section.bendPoints ?? []),section.endPoint]]] : []; })));
+      commit({ workflow: props.workflow, positions: Object.fromEntries((graph.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }])) }); requestAnimationFrame(() => flow.fitView());
+    } catch { props.notify('Automatic layout could not be loaded. Existing positions were preserved.'); }
+  }
+  useEffect(() => { if(!props.generating && props.workflow.nodes.length && !Object.keys(props.positions).length) void layout('DOWN'); }, [props.generating,props.workflow.nodes.length]);
+  const edges = useMemo(() => props.workflow.edges.map(e => ({ ...e, label: e.branch, animated: props.replayStates?.[e.source]?.status === 'succeeded' && props.replayStates?.[e.target]?.status === 'running', style:props.replayStates?.[e.source]?.status === 'succeeded' && ['running','succeeded'].includes(props.replayStates?.[e.target]?.status ?? '') ? {stroke:'#55934a',strokeWidth:3}:undefined, type: 'insert', data: { route:routes[e.id], insert: () => { setInsert(e.id); setCollapsed(false); props.notify('Choose a node from the library to insert on this connection.'); } } })), [props.workflow.edges,routes,props.replayStates]);
+  function compatible(c: Connection) {
+    if (!c.source || !c.target || !validConnection(props.workflow,c.source,c.target)) return false;
+    if (!c.sourceHandle && !c.targetHandle) return true;
+    if (!c.sourceHandle?.startsWith('output:') || !c.targetHandle?.startsWith('input:')) return false;
+    const source = props.workflow.nodes.find(n => n.id === c.source)!, target = props.workflow.nodes.find(n => n.id === c.target)!;
+    const output = actionRegistry[source.actionType as ActionType].manifest.outputSchema.properties as Record<string,{type?:string}>;
+    const input = actionRegistry[target.actionType as ActionType].manifest.inputSchema.properties as Record<string,{type?:string}>;
+    const a = output?.[c.sourceHandle.slice(7)]?.type, b = input?.[c.targetHandle.slice(6)]?.type;
+    return !!a && a === b;
+  }
+  const connect = (c: Connection) => { if (!compatible(c)) return; if (!c.source || !c.target || !validConnection(props.workflow,c.source,c.target)) return; const workflow = structuredClone(props.workflow); if(c.sourceHandle && c.targetHandle) { const target = workflow.nodes.find(n => n.id === c.target)!; target.inputs[c.targetHandle.slice(6)] = {kind:'output',nodeId:c.source,field:c.sourceHandle.slice(7)}; } const branches = workflow.edges.filter(e => e.source === c.source); workflow.edges.push({ id: `edge_${crypto.randomUUID().replaceAll('-', '').slice(0,16)}`, source: c.source, target: c.target, ...(workflow.nodes.find(n => n.id === c.source)?.actionType === 'condition.compare' ? { branch: branches.length ? 'false' as const : 'true' as const } : {}) }); commit({ workflow, positions: props.positions }); };
+  return <div className="canvas-engine" onKeyDown={event => {
+    event.stopPropagation(); if ((event.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && ['z','y','c','v','d'].includes(event.key.toLowerCase())) { event.preventDefault(); const k = event.key.toLowerCase(); if (k === 'z' || k === 'y') undo(event.shiftKey || k === 'y'); else if(k === 'c') copy(); else if(k === 'v') paste(); else { copy(); paste(); } }
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove(); }
+    if (event.key === 'Escape') setMenu(null);
+  }} tabIndex={0} aria-label="Workflow canvas editor">
+    <details ref={library} open={!collapsed} className="canvas-library" style={{width:collapsed?45:panels.libraryWidth}}><summary onClick={e => { e.preventDefault(); setCollapsed(!collapsed); }}>Node library</summary><label>Search supported nodes<input value={search} onChange={e => setSearch(e.target.value)} /></label>{recent.length > 0 && <small>Recent: {recent.join(', ')} ? Frequent: {Object.entries(usage).sort((a,b) => b[1]-a[1]).slice(0,3).map(([key]) => key).join(', ')}</small>}{categories.map(category => <details key={category} open><summary>{category}</summary>{category === 'Triggers' && <small>Manual, webhook and schedule are workflow bindings; configure them through the inspector before activation.</small>}{Object.entries(actionRegistry).filter(([id,entry]) => categoryOf(id) === category && id.toLowerCase().includes(search.toLowerCase())).map(([id,entry]) => <button type="button" key={id} draggable onDragStart={e => e.dataTransfer.setData('application/runspell-node',id)} onClick={() => add(id as ActionType)} title={`Scopes: ${entry.manifest.scopes.join(', ') || 'none'}`}><Box size={14} /> {id}</button>)}</details>)}</details>
+    {pendingNode && <dialog className="canvas-add-node" ref={element=>{if(element&&!element.open)element.showModal();}} onCancel={()=>{setPendingNode(null);setInsert(null);}} aria-label="Configure new action"><h3>{pendingNode.type}</h3><p>Draft action only. Review configuration, mappings and connection requirements before execution.</p><label>New node configuration JSON<textarea autoFocus value={configText} onChange={e=>setConfigText(e.target.value)} rows={8}/></label><label>New node input bindings JSON<textarea value={inputsText} onChange={e=>setInputsText(e.target.value)} rows={8}/></label><button type="button" onClick={()=>{try{add(pendingNode.type,pendingNode.point,{config:JSON.parse(configText),inputs:JSON.parse(inputsText)});setPendingNode(null);}catch(error){props.notify(`Action not added: ${(error as Error).message}`);}}}>Add configured draft node</button><button type="button" onClick={()=>{setPendingNode(null);setInsert(null);}}>Cancel node creation</button></dialog>}
+    <div className="canvas-workspace"><div className="canvas-toolbar" aria-label="Execution and editing toolbar"><button type="button" onClick={() => undo()} aria-label="Undo"><Undo2 size={16}/></button><button type="button" onClick={() => undo(true)} aria-label="Redo"><Redo2 size={16}/></button><button type="button" onClick={() => layout('RIGHT')}>Horizontal layout</button><button type="button" onClick={() => layout('DOWN')}>Vertical layout</button><button type="button" onClick={() => flow.fitView()}>Fit view</button><button type="button" onClick={() => { const n = props.workflow.nodes.find(n => n.id === props.selectedId); if (!n) { props.notify('Select a node first.'); return; } const a = actionRegistry[n.actionType as ActionType]; props.notify(a.config.safeParse(n.config).success ? 'Node configuration schema validated. No external action was executed; live individual-node testing requires an authorized immutable test snapshot.' : 'Node configuration is invalid.'); }}>Test selected configuration</button><button type="button" disabled title="Connect and activate an authorized immutable version first"><Play size={14}/> Run unavailable</button></div>
+    <div className="canvas-surface" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const type = e.dataTransfer.getData('application/runspell-node') as ActionType; if (Object.hasOwn(actionRegistry,type)) add(type,flow.screenToFlowPosition({ x:e.clientX,y:e.clientY })); }}>
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onMoveEnd={(_,viewport)=>{try{localStorage.setItem(viewportKey,JSON.stringify(viewport));}catch{}}} onNodeClick={(_,n) => props.select(n.id)} onConnect={connect} isValidConnection={c => compatible(c as Connection)} onEdgesDelete={deleted => commit({ workflow: { ...props.workflow, edges: props.workflow.edges.filter(e => !deleted.some(d => d.id === e.id)) }, positions:props.positions })} onNodeDrag={(_,node) => { const other = nodes.filter(n => n.id !== node.id); const x = other.find(n => Math.abs(n.position.x-node.position.x)<8)?.position.x, y = other.find(n => Math.abs(n.position.y-node.position.y)<8)?.position.y; setGuides({x,y}); }} onNodeDragStop={(_,node) => { const position={x:guides.x ?? node.position.x,y:guides.y ?? node.position.y}; const delta={x:position.x-node.position.x,y:position.y-node.position.y}; const positions={...props.positions}; for(const moved of flow.getNodes().filter(n=>n.selected || n.id===node.id)) positions[moved.id]={x:moved.position.x+delta.x,y:moved.position.y+delta.y}; setGuides({}); setRoutes({}); commit({ workflow:props.workflow,positions }); }} onPaneContextMenu={e => { e.preventDefault(); setMenu({ x:e.clientX,y:e.clientY }); }} onNodeContextMenu={(e,n) => { e.preventDefault(); props.select(n.id); setMenu({x:e.clientX,y:e.clientY}); }} nodesConnectable snapToGrid snapGrid={[20,20]} multiSelectionKeyCode="Shift" deleteKeyCode={null} fitView minZoom={.15} maxZoom={2} onlyRenderVisibleElements><Background gap={20}/><Controls/><MiniMap pannable zoomable/></ReactFlow>
+    {guides.x !== undefined && <div className="alignment-guide vertical" style={{left:guides.x*flow.getViewport().zoom+flow.getViewport().x}}/>}{guides.y !== undefined && <div className="alignment-guide horizontal" style={{top:guides.y*flow.getViewport().zoom+flow.getViewport().y}}/>}
+    {(guides.x !== undefined || guides.y !== undefined) && <div className="alignment-notice" role="status">Aligned {guides.x !== undefined ? 'vertically' : ''} {guides.y !== undefined ? 'horizontally' : ''}</div>}
+    {menu && <div className="canvas-context" role="menu" style={{position:'fixed',left:menu.x,top:menu.y}}>{[['Copy',copy],['Paste',paste],['Duplicate',() => {copy();paste();}],['Delete',remove],['Fit view',() => flow.fitView()],['Close',() => setMenu(null)]].map(([label,fn]) => <button type="button" role="menuitem" key={String(label)} onClick={() => { (fn as () => void)(); setMenu(null); }}>{String(label)}</button>)}</div>}
+    </div></div>
+  </div>;
+}
+export function CanvasEditor(props: Props) { return <ReactFlowProvider><Inner {...props}/></ReactFlowProvider>; }

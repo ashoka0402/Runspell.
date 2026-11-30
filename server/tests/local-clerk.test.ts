@@ -15,6 +15,18 @@ test('local Clerk bootstrap accepts only development instance publishable keys',
   assert.throws(() => localClerkConfig(`pk_test_${untrusted}`));
 });
 
+test('editor CORS permits bearer writes only from approved local origins and keeps preview read-only', async (t) => {
+  for (const preview of [false, true]) {
+    const app = Fastify(); t.after(() => app.close());
+    exposeLocalClerk(app, preview ? { provider: 'local-preview' } : localClerkConfig(publishableKey));
+    const url = '/api/v1/workspaces/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/workflows';
+    const allowed = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'http://localhost:8000', 'access-control-request-method': 'POST' } });
+    assert.equal(allowed.statusCode, preview ? 404 : 204);
+    const denied = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'https://outside.example', 'access-control-request-method': 'POST' } });
+    assert.equal(denied.headers['access-control-allow-origin'], undefined);
+  }
+});
+
 test('local Clerk CORS exposes only read routes to the preview origins', async (t) => {
   const app = Fastify();
   t.after(() => app.close());

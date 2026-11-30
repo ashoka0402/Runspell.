@@ -143,8 +143,16 @@ Only expose actions enabled by the actual supported registry and connection poli
 3. **Live vertical slice:** extend existing outbox/worker to dispatch immutable versions; implement typed browser/API actions, outputs, condition, approval, retries/cancellation/checkpoints and receipt. Wire authenticated Prompt Studio and canvas/Flight Recorder to actual state. Gate: controlled invoice workflow manually executes with actual evidence, no duplicate effects.
 4. **P0 triggers:** signed GitHub and generic ingress, manual/scheduled triggers and outgoing webhook; verify deduplication, replay/invalid signatures, scheduling overlaps and reconnects. Gate: the same controlled version starts manually, via webhook and via schedule with one logical run per event/occurrence.
 5. **P1 connectors and examples:** Slack, Sheets and Resend narrow actions; GitHub minimal event/read adapter. Run all section 8 workflows on real authorized test accounts. Gate: external state or provider evidence matches receipt.
-6. **GHOST and canvas completion:** minimal record/edit/replay slice and core canvas interactions/functional animation. Gate: recording replay with no secret capture, draft recovery, revisions, layout, undo/redo and run visualization verified.
+6. **Workflow Canvas Engineering and bounded GHOST:** deliver the editor phase below. Gate on the listed editor checks and two verified, consented read-only replays with sensitive inputs excluded.
 7. **MVP stabilization:** run security/fault injection tests, typecheck/build, browser tests, DB integration and opt-in live tests. Document reproducible setup, sample workflows, limits and actual results. Do not declare complete if required live gates remain blocked.
+
+### Step 6 editor acceptance
+
+- **Core editor:** build on React Flow, GSAP, ELK.js, Lucide and the shared Zod registry. Reuse editor state and history. Add Zustand or Zundo only if needed and keep Liveblocks for later. Provide an independently collapsible and resizable node library, central canvas, Prompt Studio/Node Inspector/Run Details tabs, and Flight Recorder drawer. Keep Runspell’s existing themes and shell.
+- **Interactions:** verify search and categories, recent and frequent actions, drag/drop, multiselection, clipboard editing, undo/redo, keyboard shortcuts, context menus, edge insertion, typed handles, configuration indicators, minimap, fit, semantic zoom, snapping, alignment guides, and both ELK layout directions. Preserve manual positions when applying incremental revisions. Keep viewport and positions out of execution semantics.
+- **Authoring:** preserve conversation and selected-node context across tabs. Verify clarification, cancellation, recovery, connection requirements, and visual review with explicit accept/reject. Stream validated operations, animate accepted changes only, and reject stale revisions without changing activated definitions.
+- **Execution:** provide an execution toolbar and controlled tests for selected nodes. Verify status, duration, attempts, actual conditional paths, diagnostics, authorized input/output inspection and receipt replay. Animate active edges only when supported by execution evidence. Replay is pinned to the matching workflow version.
+- **Performance:** verify reduced motion and accessible controls. Memoize nodes and edges, use granular updates, debounce persistence and lazy-load ELK in a worker. Measure 10-, 25- and 50-node canvases against the baseline and track any outstanding requirement in the progress log.
 
 ## 8. Three mandatory end-to-end example workflows
 

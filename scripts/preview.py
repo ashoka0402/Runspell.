@@ -2,6 +2,7 @@ from argparse import ArgumentParser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 from urllib.parse import unquote, urlsplit
 
 
@@ -43,6 +44,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             return None
 
         public_path = PUBLIC_FILES.get(path)
+        if public_path is None and re.fullmatch(r"/app/m0-canvas/assets/layout\.worker-[A-Za-z0-9_-]+\.js", path):
+            public_path = path
         if public_path is None:
             self.send_error(404)
             return None

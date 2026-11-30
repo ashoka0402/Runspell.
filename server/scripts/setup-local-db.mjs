@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { Client } from 'pg';
-import { localClerkConfig } from '../src/local-clerk.ts';
+import { localClerkConfig, localPreviewActorId, localWorkspaceId as workspaceId } from '../src/local-clerk.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const appData = process.platform === 'win32' && process.env.LOCALAPPDATA
@@ -19,7 +19,6 @@ const host = '127.0.0.1';
 const port = 55432;
 const database = 'runspell_local';
 const admin = 'runspell_local_admin';
-const workspaceId = '00000000-0000-4000-8000-000000000001';
 const accounts = [
   { user: 'runspell_api_local', role: 'runspell_runtime', env: 'RUNSPELL_DATABASE_URL' },
   { user: 'runspell_identity_local', role: 'runspell_identity_lookup', env: 'RUNSPELL_IDENTITY_DATABASE_URL' },
@@ -172,8 +171,9 @@ async function migrate(password) {
 function clerkEnrollment() {
   const arguments_ = process.argv.slice(2);
   if (!arguments_.length) return null;
+  if (arguments_.length === 1 && arguments_[0] === '--enable-preview') return { preview: true };
   if (arguments_.length !== 1 || arguments_[0] !== '--enroll-clerk') {
-    throw new SetupError('The only optional setup argument is --enroll-clerk.');
+    throw new SetupError('Use --enroll-clerk or --enable-preview as the optional setup argument.');
   }
   const local = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
   const publishableKey = process.env.CLERK_PUBLISHABLE_KEY || local.CLERK_PUBLISHABLE_KEY;
@@ -193,7 +193,15 @@ async function provisionWorkspace(password, enrollment) {
     try {
       await client.query('INSERT INTO runspell.workspaces (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
         [workspaceId, 'Local Runspell']);
-      if (enrollment) {
+      if (enrollment?.preview) {
+        await client.query(`INSERT INTO runspell.users (id, identity_issuer, identity_subject)
+          VALUES ($1, 'https://runspell.local/preview', 'local-readonly-preview') ON CONFLICT (id) DO NOTHING`,
+        [localPreviewActorId]);
+        await client.query(`INSERT INTO runspell.workspace_members (user_id, workspace_id, role)
+          SELECT id, $2, 'viewer' FROM runspell.users WHERE id = $1
+            AND identity_issuer = 'https://runspell.local/preview' AND identity_subject = 'local-readonly-preview'
+          ON CONFLICT (user_id, workspace_id) DO NOTHING`, [localPreviewActorId, workspaceId]);
+      } else if (enrollment) {
         const identity = [enrollment.issuer, enrollment.subject];
         await client.query('INSERT INTO runspell.users (identity_issuer, identity_subject) VALUES ($1, $2) ON CONFLICT DO NOTHING', identity);
         await client.query(`INSERT INTO runspell.workspace_members (user_id, workspace_id, role)
@@ -230,7 +238,8 @@ async function setup() {
     await provisionWorkspace(passwords[admin], enrollment);
     updateEnv(passwords, true);
     console.log(`Local PostgreSQL is ready on ${host}:${port} with ${count} migrations. Connection settings are in the ignored .env.`);
-    console.log(enrollment ? 'Clerk identity enrolled in Local Runspell.' : 'Local Runspell workspace is ready for explicit Clerk enrollment.');
+    console.log(enrollment?.preview ? 'Read-only preview actor provisioned in Local Runspell.'
+      : enrollment ? 'Clerk identity enrolled in Local Runspell.' : 'Local Runspell workspace is ready for explicit Clerk enrollment.');
   } finally {
     closeSync(lock);
     unlinkSync(lockFile);

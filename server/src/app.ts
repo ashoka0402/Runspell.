@@ -1,13 +1,19 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { canonicalWorkflow } from '../../shared/fingerprint.js';
 import { performance } from 'node:perf_hooks';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { CompilePolicySchema, compileWorkflow, ContractError, WorkflowSchema, type Workflow } from '../../shared/index.js';
+import { actionRegistry, CompilePolicySchema, compileWorkflow, ContractError, WorkflowSchema, type Workflow } from '../../shared/index.js';
 import { geminiFromEnv, type PlannerProvider, type PlannerResult } from './gemini.js';
 import { buildMockReceipt } from './flight-recorder.js';
 import { withDatabaseRole } from './database.js';
 import { registerConnectionRoutes } from './connections.js';
+import { generationEvents } from './generation-events.js';
+import { registerRuntimeRoutes, type RuntimeOptions } from './runtime/routes.js';
+import { registerOperations } from './operations.js';
+import { registerRecordingRoutes, type RecordingSessionFactory } from './recording/routes.js';
+import { registerNodeTests } from './node-tests.js';
 import { definitionSchema, plannerInput, plannerOutput, promptSchema, restoreUnchangedValues, revisionSchema } from './planner.js';
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
@@ -57,7 +63,7 @@ type Proposal = { workflowId: string; expectedRevision: number; definition: Work
 type Outcome = (
   { status: 'ready'; assumptions: string[]; connectionRequirements: ReturnType<typeof compileWorkflow>['connectionRequirements'] }
     & ({ draft: Draft } | { proposal: Proposal }) |
-  { status: 'clarification' | 'unsupported' | 'failed'; message: string }
+  { status: 'clarification' | 'unsupported' | 'failed' | 'cancelled'; message: string }
 ) & {
   usage?: PlannerResult['usage'];
   metrics: { durationMs: number; estimatedCostUsd: null };
@@ -68,6 +74,9 @@ type Options = {
   authenticate: (request: FastifyRequest) => Promise<string | null>;
   allowedOrigins: string[];
   planner?: PlannerProvider;
+  previewMembership?: { actorId: string; workspaceId: string };
+  runtime?: Omit<RuntimeOptions, 'inWorkspace' | 'allowedOrigins'>;
+  recordingSessionFactory?: RecordingSessionFactory;
 };
 
 class ApiError extends Error {
@@ -95,7 +104,7 @@ function workflowNotFound(): never {
   throw new ApiError(404, 'WORKFLOW_NOT_FOUND');
 }
 
-export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = geminiFromEnv() }: Options) {
+export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = geminiFromEnv(), previewMembership, runtime, recordingSessionFactory }: Options) {
   const policy = CompilePolicySchema.parse({
     workspaceId: 'server_config',
     allowedOrigins: allowedOrigins.map((value) => new URL(value).origin),
@@ -114,6 +123,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) return reply.code(error.status).send({ code: error.code });
+    if (error instanceof z.ZodError) return reply.code(422).send({ code: 'INVALID_REQUEST' });
     const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
     const status = error instanceof Error && 'statusCode' in error ? error.statusCode : undefined;
     if (code === '42501') return reply.code(403).send({ code: 'FORBIDDEN' });
@@ -144,7 +154,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     });
   }
 
-  function validateDefinition(definition: z.infer<typeof definitionSchema>, workspaceId: string, id: string) {
+  async function validateDefinition(client: PoolClient, definition: z.infer<typeof definitionSchema>, workspaceId: string, id: string) {
     const workflow: Workflow = {
       ...definition,
       id: `workflow_${id.replaceAll('-', '')}`,
@@ -152,7 +162,9 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     };
     if (!workflow.nodes.length && !workflow.edges.length) return { workflow, connectionRequirements: [] };
     try {
-      return compileWorkflow(workflow, { ...policy, workspaceId: workflow.workspaceId });
+      const records = await client.query<{ id: string; kind: 'browser' | 'api' }>('SELECT id, kind FROM runspell.connections WHERE workspace_id = $1 AND revoked_at IS NULL', [workspaceId]);
+      const connections = records.rows.map(record => ({ id: 'connection_' + record.id.replaceAll('-', ''), workspaceId: workflow.workspaceId, kind: record.kind, scopes: [...new Set(Object.values(actionRegistry).filter(action => action.manifest.connection === record.kind).flatMap(action => action.manifest.scopes))] }));
+      return compileWorkflow(workflow, { ...policy, workspaceId: workflow.workspaceId, connections });
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof ContractError) {
         throw new ApiError(422, 'INVALID_DEFINITION');
@@ -168,10 +180,10 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     return result.rows[0] ?? workflowNotFound();
   }
 
-  function compileStoredDraft(draft: Draft) {
+  async function compileStoredDraft(client: PoolClient, draft: Draft) {
     const { id: storedId, workspaceId: storedWorkspace, ...definition } =
       parse(WorkflowSchema, draft.definition, 422, 'INVALID_DEFINITION');
-    const compiled = validateDefinition(definition, draft.workspaceId, draft.id);
+    const compiled = await validateDefinition(client, definition, draft.workspaceId, draft.id);
     const { workflow } = compiled;
     if (!workflow.nodes.length || storedId !== workflow.id || storedWorkspace !== workflow.workspaceId) {
       throw new ApiError(422, 'INVALID_DEFINITION');
@@ -215,7 +227,8 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
       const result = await client.query<{ id: string; name: string; role: string }>(
         `SELECT w.id, w.name, m.role FROM runspell.workspace_members AS m
          JOIN runspell.workspaces AS w ON w.id = m.workspace_id
-         WHERE m.user_id = $1 ORDER BY w.name, w.id`, [actor],
+         WHERE m.user_id = $1 AND ($2::uuid IS NULL OR w.id = $2) ORDER BY w.name, w.id`,
+        [actor, previewMembership?.actorId === actor ? previewMembership.workspaceId : null],
       );
       return { id: actor, workspaces: result.rows };
     });
@@ -240,7 +253,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     const draft = await inWorkspace(request, wid, true, async (client) => {
       const { definition } = parse(createBody, request.body, 422, 'INVALID_DEFINITION');
       const id = randomUUID();
-      return insertDraft(client, wid, id, validateDefinition(definition, wid, id).workflow);
+      return insertDraft(client, wid, id, (await validateDefinition(client, definition, wid, id)).workflow);
     });
     return reply.code(201).send(draft);
   });
@@ -254,7 +267,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     const { wid, id } = parse(workflowPath, request.params, 400, 'INVALID_PATH');
     return inWorkspace(request, wid, true, async (client) => {
       const { definition, expectedRevision } = parse(updateBody, request.body, 422, 'INVALID_DRAFT_UPDATE');
-      const { workflow } = validateDefinition(definition, wid, id);
+      const { workflow } = await validateDefinition(client, definition, wid, id);
       return replaceDraft(client, wid, id, workflow, expectedRevision);
     });
   });
@@ -265,7 +278,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
       const { expectedRevision } = parse(activateBody, request.body, 422, 'INVALID_ACTIVATION');
       const draft = await readDraft(client, wid, id);
       if (expectedRevision !== draft.revision) throw new ApiError(409, 'REVISION_CONFLICT');
-      compileStoredDraft(draft);
+      await compileStoredDraft(client, draft);
       const result = await client.query<MockVersion>(
         `SELECT id, version_number AS "versionNumber", draft_revision AS "draftRevision"
          FROM runspell.activate_mock_workflow($1, $2, $3, $4)`, [wid, id, expectedRevision, draft.definition],
@@ -282,7 +295,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
       const { expectedRevision } = parse(validateBody, request.body, 422, 'INVALID_TEST_MODE');
       const draft = await readDraft(client, wid, id);
       if (expectedRevision !== draft.revision) throw new ApiError(409, 'REVISION_CONFLICT');
-      const { connectionRequirements } = compileStoredDraft(draft);
+      const { connectionRequirements } = await compileStoredDraft(client, draft);
       return { mode: 'validate', status: 'validated', revision: draft.revision, evidence: 'validation_only',
         externalOutcome: 'not_attempted', connectionRequirements };
     });
@@ -345,14 +358,14 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
 
   async function recordedRun(client: PoolClient, wid: string, runId: string) {
     const run = await readRun(client, wid, runId);
-    const result = await client.query<{ id: string; number: number; draftRevision: number | null }>(
-      `SELECT id, version_number AS number, draft_revision AS "draftRevision"
+    const result = await client.query<{ id: string; number: number; draftRevision: number | null; definition: Workflow }>(
+      `SELECT id, version_number AS number, draft_revision AS "draftRevision", definition
        FROM runspell.workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 AND id = $3`,
       [wid, run.workflowId, run.workflowVersionId],
     );
     const version = result.rows[0];
     if (!version || version.draftRevision === null) throw new Error('Run does not have a recorded workflow version');
-    return buildMockReceipt(run, { ...version, draftRevision: version.draftRevision });
+    return { ...buildMockReceipt(run, { id: version.id, number: version.number, draftRevision: version.draftRevision }), workflowDigest: createHash('sha256').update(canonicalWorkflow(version.definition)).digest('hex') };
   }
 
   app.get(`${runRoute}/evidence`, async (request, reply) => {
@@ -440,11 +453,11 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     }
     const metrics = { durationMs: Math.round(performance.now() - providerStartedAt), estimatedCostUsd: null } as const;
     const draftId = current?.id ?? randomUUID();
-    let candidate: ReturnType<typeof validateDefinition> | undefined;
+    let candidate: Awaited<ReturnType<typeof validateDefinition>> | undefined;
     if (answer?.status === 'candidate') {
       const definition = current ? restoreUnchangedValues(answer.definition, current.definition) : answer.definition;
       try {
-        candidate = validateDefinition(definition, wid, draftId);
+        candidate = await inWorkspace(request, wid, false, client => validateDefinition(client, definition, wid, draftId));
         if (!candidate.workflow.nodes.length) candidate = undefined;
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
@@ -502,6 +515,31 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     ).join('');
     return reply.header('Cache-Control', 'private, no-store').type('text/event-stream').send(stream);
   });
+  app.post(`${generations}/:gid/cancel`, async (request, reply) => {
+    const { wid, gid } = parse(generationPath, request.params, 400, 'INVALID_PATH');
+    reply.header('Cache-Control', 'private, no-store');
+    return inWorkspace(request, wid, true, async (client, actor) => {
+      const generation = await readGeneration(client, wid, gid);
+      if (generation.requestedBy !== actor) throw new ApiError(403, 'FORBIDDEN');
+      if (generation.result || generation.expired) return { id: gid, ...generationState(generation) };
+      const outcome = { status: 'cancelled', message: 'Generation cancelled. No candidate was applied.' };
+      await client.query('UPDATE runspell.ai_generations SET result = $3 WHERE workspace_id = $1 AND id = $2 AND result IS NULL', [wid, gid, outcome]);
+      return { id: gid, ...generationState(await readGeneration(client, wid, gid)) };
+    });
+  });
+  app.get(`${generations}/:gid/graph-events`, async (request, reply) => {
+    const { wid, gid } = parse(generationPath, request.params, 400, 'INVALID_PATH');
+    const cursor = parse(z.coerce.number().int().min(0).max(1000), request.headers['last-event-id'] ?? 0, 400, 'INVALID_CURSOR');
+    const state = await inWorkspace(request, wid, false, async (client) => generationState(await readGeneration(client, wid, gid)));
+    const stream = generationEvents(gid, state).filter(event => event.id > cursor).map(event =>
+      `id: ${event.id}\nevent: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`).join('');
+    return reply.header('Cache-Control', 'private, no-store').type('text/event-stream').send(stream);
+  });
+  app.get('/api/v1/workspaces/:wid/node-catalog', async (request, reply) => {
+    const { wid } = parse(workspacePath, request.params, 400, 'INVALID_PATH');
+    reply.header('Cache-Control', 'private, no-store');
+    return inWorkspace(request, wid, false, async () => ({ allowedOrigins: policy.allowedOrigins, actions: Object.values(actionRegistry).map(({ manifest }) => manifest) }));
+  });
   app.post(`${route}/:id/draft/apply-patch`, async (request) => {
     const { wid, id } = parse(workflowPath, request.params, 400, 'INVALID_PATH');
     return inWorkspace(request, wid, true, async (client) => {
@@ -511,10 +549,14 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
         throw new ApiError(404, 'PROPOSAL_NOT_FOUND');
       }
       const { expectedRevision, definition: { id: _id, workspaceId: _workspace, ...definition } } = result.proposal;
-      return replaceDraft(client, wid, id, validateDefinition(definition, wid, id).workflow, expectedRevision);
+      return replaceDraft(client, wid, id, (await validateDefinition(client, definition, wid, id)).workflow, expectedRevision);
     });
   });
 
   registerConnectionRoutes(app, inWorkspace, policy.allowedOrigins);
+  registerRuntimeRoutes(app, { ...runtime, inWorkspace, allowedOrigins: policy.allowedOrigins });
+  registerOperations(app, inWorkspace);
+  registerNodeTests(app, inWorkspace);
+  registerRecordingRoutes(app, { inWorkspace, sessionFactory: recordingSessionFactory });
   return app;
 }
