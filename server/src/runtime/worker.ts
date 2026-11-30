@@ -1,4 +1,4 @@
-﻿import type { Pool } from 'pg';
+import type { Pool } from 'pg';
 import { withDatabaseRole } from '../database.js';
 import type { Workflow, CompilePolicy } from '../../../shared/index.js';
 import { executeWorkflow, AwaitingApproval, type Checkpoint } from './executor.js';
@@ -56,4 +56,3 @@ export async function runPersistedWorkflow(pool:Pool,runId:string,options:{key:B
   }
   return {status};
 }
-

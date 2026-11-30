@@ -1,4 +1,4 @@
-﻿BEGIN;
+BEGIN;
 ALTER TABLE runspell.connections ADD CONSTRAINT connections_workspace_unique UNIQUE (workspace_id,id);
 CREATE TABLE runspell.runtime_credentials (
   workspace_id uuid NOT NULL REFERENCES runspell.workspaces(id),
@@ -78,5 +78,3 @@ CREATE POLICY runtime_outbox_read ON runspell.runtime_outbox FOR SELECT USING (r
 CREATE POLICY runtime_outbox_write ON runspell.runtime_outbox FOR ALL USING (runspell.workspace_role(workspace_id) IN ('owner','admin','editor')) WITH CHECK (runspell.workspace_role(workspace_id) IN ('owner','admin','editor'));
 GRANT SELECT,INSERT,UPDATE ON runspell.runtime_credentials,runspell.runtime_runs,runspell.runtime_steps,runspell.runtime_outbox TO runspell_runtime;
 COMMIT;
-
-

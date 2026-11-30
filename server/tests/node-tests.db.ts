@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -50,4 +50,3 @@ test('individual node tests enforce revisions and roles without activating or di
     assert.deepEqual(await counts(), before);
   } finally { await app.close(); await Promise.all([pool.end(), admin.end()]); }
 });
-

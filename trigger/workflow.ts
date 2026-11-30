@@ -1,4 +1,4 @@
-﻿import { task } from '@trigger.dev/sdk';
+import { task } from '@trigger.dev/sdk';
 import { Pool } from 'pg';
 import { z } from 'zod';
 import { resolve } from 'node:path';
@@ -13,4 +13,3 @@ export const workflowTask=task({id:'runspell-workflow',maxDuration:300,retry:{ma
   try{return await runPersistedWorkflow(pool,runId,{key,artifactDirectory:resolve(process.env.RUNSPELL_ARTIFACT_DIRECTORY??'.runtime/artifacts'),allowedOrigins:(process.env.RUNSPELL_ALLOWED_ORIGINS??'').split(',').map(value=>value.trim()).filter(Boolean),steelKey:process.env.STEEL_API_KEY,geminiKey:process.env.GEMINI_API_KEY,geminiModel:process.env.GEMINI_MODEL,freeAllowanceVerified:true,networkPolicyVerified:process.env.RUNSPELL_NETWORK_POLICY_VERIFIED==='true',approvedEmailRecipients:(process.env.RUNSPELL_APPROVED_EMAIL_RECIPIENTS??'').split(',').filter(Boolean)});}
   finally{await pool.end();}
 }});
-

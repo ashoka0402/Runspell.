@@ -1,4 +1,4 @@
-﻿import { test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudioDocument, replaceCanvasGraph } from '../../studio/model.js';
 import { invoiceWorkflow } from '../../fixtures/m0/invoice.js';
@@ -20,4 +20,3 @@ test('layout-only changes keep semantic revision and generation identity', () =>
  assert.equal(positioned.snapshot.revision,initial.snapshot.revision);
  assert.equal(positioned.snapshot.generationId,initial.snapshot.generationId);
 });
-

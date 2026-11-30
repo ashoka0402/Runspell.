@@ -80,7 +80,7 @@ function Inner(props: Props) {
       const position = props.positions[node.id] ?? { x: 80, y: index * 140 };
       const previous = old.find(n => n.id === node.id);
       const configured = actionRegistry[node.actionType as ActionType]?.config.safeParse(node.config).success;
-      const data = { label: node.label, actionType: node.actionType, configured, recorded:props.replayStates?.[node.id] }; 
+      const data = { label: node.label, actionType: node.actionType, configured, recorded:props.replayStates?.[node.id] };
       if (previous && previous.position.x === position.x && previous.position.y === position.y && JSON.stringify(previous.data) === JSON.stringify(data)) return { ...previous, selected: previous.id === props.selectedId || previous.selected };
       return { id: node.id, type: 'workflow', position, data, selected: node.id === props.selectedId };
     });

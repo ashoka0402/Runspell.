@@ -1,4 +1,4 @@
-﻿import { chromium, type Browser, type Page } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { secureRequest, approvedDestination } from './security.js';
 import type { PrivateArtifactStore } from './artifacts.js';
@@ -49,4 +49,3 @@ export function browserAdapters(page: Page, workspace: string, artifacts: Privat
     try{const result=await adapter(...args);signal.throwIfAborted();return result;}finally{signal.removeEventListener('abort',cancel);}
   }]));
 }
-

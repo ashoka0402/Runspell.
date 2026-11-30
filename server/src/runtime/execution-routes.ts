@@ -1,4 +1,4 @@
-﻿import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { compileWorkflow, type Workflow, type CompilePolicy,nodeHasExternalWrite } from '../../../shared/index.js';
 import type { RuntimeOptions } from './routes.js';
@@ -77,4 +77,3 @@ export function registerExecutionRoutes(app:FastifyInstance,options:RuntimeOptio
   app.get(`${root}/runs/:id`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,false,async client=>{const run=(await client.query('SELECT id,workflow_id,version_id,mode,source,status,cancel_requested,created_at,definition FROM runspell.runtime_runs WHERE workspace_id=$1 AND id=$2',[wid,id])).rows[0];if(!run)return reply.code(404).send({code:'RUN_NOT_FOUND'});const steps=(await client.query('SELECT node_id,status,attempt,updated_at,duration_ms FROM runspell.runtime_steps WHERE workspace_id=$1 AND run_id=$2 ORDER BY updated_at,node_id',[wid,id])).rows;const {definition,...summary}=run;return {...summary,steps,workflowDigest:createHash('sha256').update(canonicalWorkflow(definition)).digest('hex')};});});
   app.post(`${root}/runs/:id/cancel`,async(request,reply)=>{const {wid,id}=path.parse(request.params);return options.inWorkspace(request,wid,true,async client=>{const run=await client.query('UPDATE runspell.runtime_runs SET cancel_requested=true,status=CASE WHEN status IN (\'accepted\',\'awaiting_approval\') THEN \'cancelled\' ELSE status END WHERE workspace_id=$1 AND id=$2 AND status IN (\'accepted\',\'running\',\'awaiting_approval\') RETURNING id,status',[wid,id]);return run.rows[0]??reply.code(409).send({code:'RUN_NOT_CANCELLABLE'});});});
 }
-
