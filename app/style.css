@@ -239,3 +239,11 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
 .canvas-fullscreen .main{margin:0;padding:12px;min-height:100dvh}
 .canvas-fullscreen #studio-host{min-height:calc(100dvh - 24px)}
 @media(max-width:760px){.canvas-fullscreen .main{margin:0;padding:8px}}
+
+/* Fullscreen editor has no surrounding dashboard gutter or page scroll on desktop. */
+.canvas-fullscreen{background:#1c211b}
+.canvas-fullscreen .shell,.canvas-fullscreen .main,.canvas-fullscreen .page{height:100dvh;min-height:0;overflow:hidden}
+.canvas-fullscreen .main{padding:0;margin:0}
+.canvas-fullscreen #studio-host{height:100%;min-height:0}
+.canvas-fullscreen #studio-mount-status:empty{display:none}
+@media(max-width:760px){.canvas-fullscreen .shell,.canvas-fullscreen .main,.canvas-fullscreen .page,.canvas-fullscreen #studio-host{height:auto;min-height:0;overflow:visible}}
