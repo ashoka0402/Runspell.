@@ -32,7 +32,10 @@ function validatePartial(workflow: Workflow, policy: CompilePolicy = invoicePoli
   if (new Set(workflow.nodes.map(node => node.id)).size !== workflow.nodes.length) fail('DUPLICATE_ID', 'Duplicate node ID.');
   for (const node of workflow.nodes) {
     if (!Object.hasOwn(actionRegistry, node.actionType)) fail('UNSUPPORTED_ACTION', `Unsupported fixture action: ${node.actionType}`);
-    actionRegistry[node.actionType as ActionType].config.parse(node.config);
+    // A newly placed, unconfigured node is only a local authoring placeholder.
+    // The strict compiler still rejects missing configuration/inputs at validation and activation.
+    const unconfigured = !Object.keys(node.config).length && !Object.keys(node.inputs).length && !node.connectionId;
+    if (!unconfigured) actionRegistry[node.actionType as ActionType].config.parse(node.config);
     if ('url' in node.config && !policy.allowedOrigins.includes(new URL(node.config.url as string).origin)) fail('DESTINATION_NOT_ALLOWED', 'The destination is outside the offline fixture policy.');
   }
 }
