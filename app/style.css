@@ -206,3 +206,25 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
 .darkmode .development-message{background:rgba(35,42,33,.78);border-color:rgba(220,235,213,.25)}
 @media(max-width:760px){.development-cover{left:70px;padding:12px}.rail.expanded~.development-cover{left:174px}.development-message{padding:24px 12px}}
 @media(max-width:420px){.rail.expanded~.development-cover{left:174px;padding:6px}.development-message{border-radius:16px}.development-message h2{overflow-wrap:anywhere}}
+
+/* Overview contrast: light accent surfaces retain dark foregrounds in either theme. */
+.overview-hero .limebtn,.overview-hero .bubble.lime,.overview-hero .people i,
+.overview-side .usage,.overview-grid .iconbox,
+.overview-grid .appdots i:not(:nth-child(3)){color:#111410}
+.overview-side .usage small{color:#485344}
+.overview-grid .mini-stat .allowance-value{color:#76561a}
+.darkmode .overview-grid .mini-stat:not(.dark) small{color:#c3cebf}
+.darkmode .overview-grid .mini-stat.dark{background:#111410;color:#f4f6f1}
+.darkmode .overview-grid .mini-stat .allowance-value{color:#f1cc83}
+.darkmode .overview-grid .sectiontitle a{color:#e3fa77}
+.darkmode .overview-grid .axis,.darkmode .overview-grid .listrow time{color:#b9c3b5}
+.darkmode .overview-grid .segmented{background:#414b3d}
+.darkmode .overview-grid .segmented button{color:#e1eadc}
+.darkmode .overview-grid .segmented button.active{background:#e3fa77;color:#111410}
+.darkmode .overview-grid .legend span:first-child i,.darkmode .overview-grid .bar{background:#a7b4a2}
+.darkmode .overview-grid .legend span:last-child i{background:var(--lime)}
+.darkmode .overview-grid .bars{border-color:#81907a;background:repeating-linear-gradient(to top,transparent 0,transparent 65px,#485144 66px)}
+.darkmode .overview-grid .daily-limit span{color:#f5bea4;border-color:#cb9b8b}
+.darkmode .overview-grid .bar.is-hovered{outline-color:var(--lime)}
+.darkmode .overview-hero :focus-visible,.darkmode .overview-grid :focus-visible{outline-color:var(--lime)}
+.darkmode .overview-hero .limebtn:focus-visible,.darkmode .overview-side .forecast-actions .whitebtn:first-child:focus-visible{outline-color:#f7f9f4}
