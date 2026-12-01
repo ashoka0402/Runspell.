@@ -31,6 +31,9 @@ export function registerCollaboration(app:FastifyInstance,inWorkspace:InWorkspac
       // Serialize writes to a room; reads and presence updates use the same transaction.
       const found=await client.query<Row>('SELECT id,revision,graph FROM runspell.canvas_rooms WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[wid,rid]);
       let room=found.rows[0];if(!room)return reply.code(404).send({code:'ROOM_NOT_FOUND'});
+      await client.query("DELETE FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND seen_at<now()-interval '30 seconds'",[wid,rid]);
+      const peers=await client.query<{count:number}>('SELECT count(*)::int AS count FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND NOT(user_id=$3 AND session_id=$4)',[wid,rid,actor,body.sessionId]);
+      if((peers.rows[0]?.count??0)>=50)return reply.code(429).send({code:'ROOM_FULL'});
       let conflict=false;
       if(body.graph){
         if(body.afterRevision!==room.revision)conflict=true;
@@ -40,9 +43,6 @@ export function registerCollaboration(app:FastifyInstance,inWorkspace:InWorkspac
           if(!updated.rows[0])return reply.code(409).send({code:'REVISION_CONFLICT'});room=updated.rows[0];
         }
       }
-      await client.query("DELETE FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND seen_at<now()-interval '30 seconds'",[wid,rid]);
-      const peers=await client.query<{count:number}>('SELECT count(*)::int AS count FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND NOT(user_id=$3 AND session_id=$4)',[wid,rid,actor,body.sessionId]);
-      if((peers.rows[0]?.count??0)>=50)return reply.code(429).send({code:'ROOM_FULL'});
       await client.query('INSERT INTO runspell.canvas_presence(workspace_id,room_id,user_id,session_id,cursor,selected_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(workspace_id,room_id,user_id,session_id) DO UPDATE SET cursor=EXCLUDED.cursor,selected_id=EXCLUDED.selected_id,seen_at=now()',[wid,rid,actor,body.sessionId,body.cursor,body.selectedId]);
       const presence=await client.query<{sessionId:string;label:string;cursor:unknown;selectedId:string|null}>(`SELECT session_id AS "sessionId", 'Editor '||left(user_id::text,6) AS label,cursor,selected_id AS "selectedId" FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND NOT(user_id=$3 AND session_id=$4) ORDER BY seen_at DESC LIMIT 50`,[wid,rid,actor,body.sessionId]);
       return {revision:room.revision,graph:body.afterRevision!==room.revision||conflict?room.graph:undefined,conflict,participants:presence.rows};
