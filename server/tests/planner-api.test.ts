@@ -337,3 +337,40 @@ test('client generation IDs recover interrupted requests without another planner
   assert.deepEqual(ownAfter.json(), generation);
   assert.equal(calls, 3);
 });
+
+test('node configuration API accepts incomplete local drafts, respects role and quota, and never saves a workflow', async t=>{
+ const port=Number(process.env.RUNSPELL_TEST_PG_PORT);
+ assert.ok(Number.isInteger(port)&&port>0&&port<=65535);
+ const connection={host:'127.0.0.1',port,database:'postgres',max:1,connectionTimeoutMillis:3000};
+ const admin=new Pool({...connection,user:'runspell_test_admin'}),pool=new Pool({...connection,user:'runspell_test_api'});
+ const workspace=randomUUID(),actor=randomUUID(),viewer=randomUUID();
+ const node={...invoiceWorkflow.nodes[0]!,config:{},inputs:{}};
+ const workflow={...invoiceWorkflow,nodes:[node],edges:[]};
+ let calls=0;
+ const app=buildDraftApi({pool,allowedOrigins:invoicePolicy.allowedOrigins,authenticate:async req=>req.headers.authorization==='Bearer node-owner'?actor:req.headers.authorization==='Bearer node-viewer'?viewer:null,planner:async input=>{
+   calls++;assert.equal(input.task,'node_configuration');
+   assert.equal((input.catalog as unknown[]).length,1);
+   return {output:{status:'candidate',definition:{...definition,nodes:[{...node,config:{url:'https://portal.example/invoice/reviewed'}}],edges:[]},assumptions:[]},usage};
+ }});
+ t.after(async()=>{try{await app.close();}finally{await Promise.all([pool.end(),admin.end()]);}});
+ await admin.query('INSERT INTO runspell.workspaces (id,name) VALUES ($1,$2)',[workspace,'Node configuration']);
+ await admin.query("INSERT INTO runspell.users (id,identity_issuer,identity_subject) VALUES ($1,'https://identity.example.test',$2),($3,'https://identity.example.test',$4)",[actor,'node-owner:'+actor,viewer,'node-viewer:'+viewer]);
+ await admin.query("INSERT INTO runspell.workspace_members (user_id,workspace_id,role) VALUES ($1,$2,'owner'),($3,$2,'viewer')",[actor,workspace,viewer]);
+ const url='/api/v1/workspaces/'+workspace+'/ai/node-configuration';
+ const body={workflow,nodeId:node.id,prompt:'Open the approved invoice',freeAllowanceConfirmed:true};
+ const owner={authorization:'Bearer node-owner'};
+ assert.equal((await app.inject({method:'POST',url,headers:{authorization:'Bearer node-viewer'},payload:body})).statusCode,403);
+ assert.equal((await app.inject({method:'POST',url,headers:owner,payload:{...body,freeAllowanceConfirmed:false}})).statusCode,422);
+ assert.equal(calls,0);
+ const result=await app.inject({method:'POST',url,headers:owner,payload:body});
+ assert.equal(result.statusCode,201,result.body);
+ assert.equal(result.json().status,'node_configuration');
+ assert.deepEqual(result.json().node.config,{url:'https://portal.example/invoice/reviewed'});
+ assert.deepEqual(result.json().usage,usage);
+ assert.equal(calls,1);
+ const count=await admin.query<{count:string}>('SELECT count(*) FROM runspell.workflows WHERE workspace_id=$1',[workspace]);
+ assert.equal(count.rows[0]?.count,'0');
+ for(let i=1;i<10;i++)assert.equal((await app.inject({method:'POST',url,headers:owner,payload:body})).statusCode,201);
+ assert.equal((await app.inject({method:'POST',url,headers:owner,payload:body})).statusCode,429);
+ assert.equal(calls,10);
+});
