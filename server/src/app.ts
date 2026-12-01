@@ -10,6 +10,7 @@ import { buildMockReceipt } from './flight-recorder.js';
 import { withDatabaseRole } from './database.js';
 import { registerConnectionRoutes } from './connections.js';
 import { generationEvents } from './generation-events.js';
+import { nodeConfigurationBody, configurationInput, configurationProposal } from './node-configuration.js';
 import { registerRuntimeRoutes, type RuntimeOptions } from './runtime/routes.js';
 import { registerOperations } from './operations.js';
 import { registerRecordingRoutes, type RecordingSessionFactory } from './recording/routes.js';
@@ -63,7 +64,8 @@ type Proposal = { workflowId: string; expectedRevision: number; definition: Work
 type Outcome = (
   { status: 'ready'; assumptions: string[]; connectionRequirements: ReturnType<typeof compileWorkflow>['connectionRequirements'] }
     & ({ draft: Draft } | { proposal: Proposal }) |
-  { status: 'clarification' | 'unsupported' | 'failed' | 'cancelled'; message: string }
+  { status: 'clarification' | 'unsupported' | 'failed' | 'cancelled'; message: string } |
+  { status: 'node_configuration'; node: Workflow['nodes'][number]; assumptions: string[] }
 ) & {
   usage?: PlannerResult['usage'];
   metrics: { durationMs: number; estimatedCostUsd: null };
@@ -490,6 +492,47 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
     });
     return { statusCode: 201, body };
   }
+
+  // The node assistant shares the planner's persistent workspace quota and authorization.
+  // It accepts an incomplete local graph, but never creates, changes or activates a workflow.
+  app.post('/api/v1/workspaces/:wid/ai/node-configuration', async (request, reply) => {
+    const { wid } = parse(workspacePath, request.params, 400, 'INVALID_PATH');
+    reply.header('Cache-Control', 'private, no-store');
+    const reservation = await inWorkspace(request, wid, true, async (client, actor) => {
+      const body = parse(nodeConfigurationBody, request.body, 422, 'INVALID_NODE_CONFIGURATION');
+      const node = body.workflow.nodes.find(item => item.id === body.nodeId);
+      if (!node || !Object.hasOwn(actionRegistry, node.actionType)) throw new ApiError(422, 'INVALID_NODE_CONFIGURATION');
+      if (body.workflow.workspaceId !== 'fixture_workspace' && body.workflow.workspaceId !== 'workspace_'+wid.replaceAll('-', '')) {
+        // Local invoice fixture drafts use a fixed workspace identity. Real workspaces must match.
+        throw new ApiError(422, 'WORKSPACE_MISMATCH');
+      }
+      if (!planner) throw new ApiError(503, 'PLANNER_DISABLED');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [wid]);
+      const quota = await client.query<{blocked:boolean}>(
+        `SELECT count(*) >= 10 OR coalesce(bool_or(result IS NULL AND created_at > now() - ${generationWindow}), false) AS blocked
+         FROM runspell.ai_generations WHERE workspace_id = $1 AND created_at > now() - interval '24 hours'`, [wid]);
+      if (quota.rows[0]?.blocked) throw new ApiError(429, 'PLANNER_QUOTA_EXCEEDED');
+      const id = randomUUID();
+      await client.query('INSERT INTO runspell.ai_generations (id, workspace_id, requested_by) VALUES ($1, $2, $3)', [id,wid,actor]);
+      return {id, body, node};
+    });
+    const started = performance.now();
+    let outcome: Outcome;
+    let usage: PlannerResult['usage'];
+    try {
+      const answer = await planner!(configurationInput(reservation.body.workflow,reservation.node,reservation.body.prompt,policy.allowedOrigins));
+      usage = answer.usage;
+      const proposal = configurationProposal(answer.output,reservation.node,policy.allowedOrigins);
+      outcome = {...proposal,usage,metrics:{durationMs:Math.round(performance.now()-started),estimatedCostUsd:null}};
+    } catch {
+      outcome = {status:'failed',message:'The planner did not produce a valid configuration for this node. Check approved destinations and required fields.',usage,metrics:{durationMs:Math.round(performance.now()-started),estimatedCostUsd:null}};
+    }
+    await inWorkspace(request,wid,true,async client=>{
+      const result=await client.query(`UPDATE runspell.ai_generations SET result=$3 WHERE workspace_id=$1 AND id=$2 AND result IS NULL AND created_at > now() - ${generationWindow}`,[wid,reservation.id,outcome]);
+      if(!result.rowCount)throw new ApiError(409,'GENERATION_EXPIRED');
+    });
+    return reply.code(201).send({id:reservation.id,...outcome});
+  });
 
   app.post(generations, async (request, reply) => {
     const { wid } = parse(workspacePath, request.params, 400, 'INVALID_PATH');
