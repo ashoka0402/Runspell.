@@ -92,8 +92,9 @@ test('overview forecast actions align and open distinct destinations', async ({ 
   await expect(dialog).toBeHidden();
   await plans.click();
   await expect(page).toHaveURL(/#\/billing\/plan$/);
-  await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add 5,000 · ₹999', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Under Development', exact: true })).toBeVisible();
+  await expect(page.locator('#page')).toHaveAttribute('inert', '');
+  await expect(page.locator('#page')).toContainText('Add 5,000 · ₹999');
 });
 
 test('overview usage cards lift on hover and respect reduced motion', async ({ page }) => {
@@ -113,33 +114,36 @@ test('overview usage cards lift on hover and respect reduced motion', async ({ p
   await expect(cards.first()).toHaveCSS('transform', 'none');
 });
 
-test('billing uses consistent INR prices across plans, payment and invoices', async ({ page }) => {
-  await page.goto('/app/#/billing/plan');
-  const planOptions = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Plan options', exact: true }) });
-  for (const [name, price] of [['Free', '₹0'], ['Starter', '₹499'], ['Core', '₹1,499'], ['Scale', '₹3,999']]) {
-    const row = planOptions.locator('.settings-row').filter({ has: page.getByText(name, { exact: true }) });
-    await expect(row.getByText(price + ' / month', { exact: true })).toBeVisible();
-    if (name !== 'Core') {
-      await row.getByRole('button', { name: 'View', exact: true }).click();
-      const dialog = page.getByRole('dialog');
-      await expect(dialog.getByText(price + ' per month.', { exact: false })).toBeVisible();
-      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+test('all billing routes display the development cover while preserving INR preview content', async ({ page }) => {
+  for (const route of ['plan', 'payment', 'invoices']) {
+    await page.goto('/app/#/billing/' + route);
+    const cover = page.getByRole('region', { name: 'Under Development' });
+    await expect(cover).toBeVisible();
+    await expect(cover.getByRole('heading', { name: 'Under Development' })).toBeVisible();
+    await expect(page.locator('#page')).toHaveAttribute('inert', '');
+    await expect(page.locator('.topbar')).toHaveAttribute('inert', '');
+    await expect(page.locator('#page')).not.toContainText('€');
+    if (route === 'plan') {
+      const plans = page.locator('.card').filter({ hasText: 'Plan options' });
+      for (const price of ['₹0', '₹499', '₹1,499', '₹3,999']) {
+        await expect(plans).toContainText(price + ' / month');
+      }
+      await expect(page.locator('#page')).toContainText('Core · ₹1,499 / month');
+    } else if (route === 'payment') {
+      await expect(page.locator('#page')).toContainText('Billing currency: Indian rupee (INR · ₹)');
+    } else {
+      await expect(page.locator('table tbody tr').filter({ hasText: '₹1,499.00' })).toHaveCount(3);
     }
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.rail')).not.toHaveAttribute('inert', '');
   }
-  await expect(page.getByText('Core · ₹1,499 / month', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Payment', exact: true }).click();
-  await expect(page.getByText('Billing currency: Indian rupee (INR · ₹)', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Invoices', exact: true }).click();
-  const invoices = page.getByRole('table');
-  await expect(invoices.getByText('₹1,499.00', { exact: true })).toHaveCount(3);
-  await expect(invoices).not.toContainText('€');
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    invoices.getByRole('button', { name: 'Download sample' }).first().click(),
-  ]);
-  const stream = await download.createReadStream();
-  expect(stream).not.toBeNull();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  expect(Buffer.concat(chunks).toString('utf8')).toContain('Amount: ₹1,499.00');
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(page.locator('.rail')).toHaveClass(/expanded/);
+  await page.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(page).toHaveURL(/#\/overview$/);
+  await expect(page.locator('#billing-development-cover')).toBeHidden();
+  await expect(page.locator('#page')).not.toHaveAttribute('inert', '');
+  await expect(page.locator('.topbar')).not.toHaveAttribute('inert', '');
+  await expect(page.getByText('Good morning, Harshit', { exact: true })).toBeVisible();
 });
