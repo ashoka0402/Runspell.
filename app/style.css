@@ -234,3 +234,8 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
 .canvas-page .page{max-width:none}
 .canvas-page #studio-host{min-height:calc(100dvh - 105px)}
 @media(max-width:760px){.canvas-page .main{padding:80px 8px 16px 0}}
+
+.canvas-fullscreen .rail,.canvas-fullscreen .topbar{display:none}
+.canvas-fullscreen .main{margin:0;padding:12px;min-height:100dvh}
+.canvas-fullscreen #studio-host{min-height:calc(100dvh - 24px)}
+@media(max-width:760px){.canvas-fullscreen .main{margin:0;padding:8px}}
