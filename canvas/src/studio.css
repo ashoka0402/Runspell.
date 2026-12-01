@@ -354,3 +354,50 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .reference-canvas .node-save{width:100%;margin-top:12px;background:var(--canvas-accent);color:#111410}
 @media(max-width:850px){.reference-canvas .studio-layout{grid-template-columns:minmax(0,1fr) 245px}.reference-canvas .canvas-library{width:155px!important}.reference-canvas .canvas-category>summary{font-size:12px}}
 @media(max-width:760px){.reference-canvas{height:auto;min-height:100dvh;overflow:visible}.reference-canvas .studio-layout{display:flex;flex-direction:column}.reference-canvas .studio-header{flex-wrap:wrap;padding:10px 12px}.reference-canvas .studio-heading{flex-basis:100%}.reference-canvas .studio-main-actions{margin:0}.reference-canvas .studio-flow{height:480px;flex:none}.reference-canvas .canvas-library{width:132px!important}.reference-canvas .studio-right-sidebar{height:auto;max-height:none}.reference-canvas .studio-execution-drawer{max-height:50vh}.reference-canvas .studio-main-actions button{min-width:76px;padding:8px 12px}}
+
+/* Runtime evidence is distinct from draft validation and AI proposal styling. */
+.studio .workflow-node .node-run-state{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;padding:4px 7px;border-radius:6px;background:#e3e9df;color:#34442a;font-size:11px;font-weight:600}
+.node-run-indicator{width:8px;height:8px;flex:none;border-radius:50%;background:currentColor}
+.studio .workflow-node[data-status=running]{outline:2px solid #70aafa;outline-offset:2px}
+.studio .workflow-node[data-status=running] .node-run-state{background:#dceaff;color:#20569e}
+.studio .workflow-node[data-running-motion=true]{animation:run-node-pulse 1.7s ease-in-out infinite}
+.studio .workflow-node[data-running-motion=true] .node-run-indicator{animation:run-indicator-pulse 1.3s ease-in-out infinite}
+.studio .workflow-node[data-status=succeeded]{border:2px solid #55934a}
+.studio .workflow-node[data-status=succeeded] .node-run-state{background:#dcefd7;color:#356b2c}
+.studio .workflow-node[data-status=failed],.studio .workflow-node[data-status=outcome_unknown],.studio .workflow-node[data-status=needs_attention]{border:2px solid #cc6658}
+.studio .workflow-node[data-status=failed] .node-run-state,.studio .workflow-node[data-status=outcome_unknown] .node-run-state,.studio .workflow-node[data-status=needs_attention] .node-run-state{background:#fae0dc;color:#9d3329}
+.studio .workflow-node[data-status=awaiting_approval]{border:2px solid #d5a34e}
+.studio .workflow-node[data-status=awaiting_approval] .node-run-state{background:#f9edce;color:#825415}
+.studio .workflow-node[data-status=cancelled] .node-run-state,.studio .workflow-node[data-status=skipped] .node-run-state{background:#e3e6e2;color:#555f54}
+.reference-canvas .workflow-node[data-status=running] .node-run-state,:host-context(.darkmode) .workflow-node[data-status=running] .node-run-state{background:#223b53;color:#a9d0ff}
+.reference-canvas .workflow-node[data-status=succeeded] .node-run-state,:host-context(.darkmode) .workflow-node[data-status=succeeded] .node-run-state{background:#29452c;color:#c1f5b1}
+.reference-canvas .workflow-node[data-status=failed] .node-run-state,.reference-canvas .workflow-node[data-status=outcome_unknown] .node-run-state,.reference-canvas .workflow-node[data-status=needs_attention] .node-run-state,:host-context(.darkmode) .workflow-node[data-status=failed] .node-run-state{background:#4e2c27;color:#ffc2b6}
+.reference-canvas .workflow-node[data-status=awaiting_approval] .node-run-state,:host-context(.darkmode) .workflow-node[data-status=awaiting_approval] .node-run-state{background:#4e3b20;color:#ffe0a0}
+.run-edge-motion{animation:run-edge-flow .8s linear infinite}
+@keyframes run-edge-flow{to{stroke-dashoffset:-36}}
+@keyframes run-node-pulse{0%,100%{box-shadow:0 0 0 0 #70aafa25}50%{box-shadow:0 0 0 7px #70aafa35,0 0 18px #70aafa44}}
+@keyframes run-indicator-pulse{50%{opacity:.45}}
+.canvas-workspace{position:relative}
+.canvas-run-hud{position:absolute;z-index:8;top:8px;right:8px;max-width:calc(100% - 20px);display:grid;gap:3px;padding:9px 12px;border:1px solid #8ca27f;border-radius:10px;background:#f7f9f4;color:#33442b;font-size:12px;box-shadow:0 4px 14px #0002;pointer-events:none}
+.canvas-run-hud strong{display:flex;gap:6px;align-items:center}
+.canvas-run-hud small{font-size:10px}
+.canvas-run-hud .run-hud-dot{width:8px;height:8px;border-radius:50%;background:#87947d}
+.canvas-run-hud[data-live=true] .run-hud-dot{background:#76b9ff;animation:run-indicator-pulse 1.3s ease-in-out infinite}
+.reference-canvas .canvas-run-hud,:host-context(.darkmode) .canvas-run-hud{background:#293227;color:#e5eddd;border-color:#5a7052}
+.node-ai-assistant{margin:5px 0 16px;padding:12px;border:1px solid #a6bd75;border-radius:10px;background:#edf4dc;color:#26391d}
+.node-ai-assistant h3{display:flex;align-items:center;gap:6px;font-size:14px;margin:0 0 5px}
+.node-ai-assistant p{font-size:12px;overflow-wrap:anywhere}
+.node-ai-assistant textarea{font-size:12px;min-height:72px}
+.node-ai-assistant .node-ai-consent{display:flex;align-items:flex-start;gap:6px;font-size:11px}
+.node-ai-assistant .node-ai-consent input{flex:none;width:auto;margin-top:3px}
+.node-ai-assistant .node-ai-generate{width:100%;margin:8px 0}
+.node-ai-review{margin-top:9px}
+.node-ai-review h4{font-size:12px;margin:0 0 6px}
+.node-ai-diff{display:grid;gap:4px;margin:8px 0}
+.node-ai-diff pre{max-height:145px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.node-ai-review ul{padding-left:16px;font-size:11px}
+.reference-canvas .node-ai-assistant,:host-context(.darkmode) .node-ai-assistant{background:#303c29;border-color:#657b4a;color:#edf5dc}
+.reference-canvas .node-ai-assistant h3,:host-context(.darkmode) .node-ai-assistant h3{color:#e3fa77}
+.reference-canvas .node-ai-diff pre,:host-context(.darkmode) .node-ai-diff pre{background:#1e281b;color:#d9ebce}
+.reference-canvas .node-ai-assistant .node-ai-generate{background:#e3fa77;color:#111410;border-color:#bed75b}
+@media(prefers-reduced-motion:reduce){.run-edge-motion,.studio .workflow-node[data-running-motion=true],.node-run-indicator,.run-hud-dot{animation:none!important;transition:none!important}}
