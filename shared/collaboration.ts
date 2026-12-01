@@ -47,3 +47,31 @@ export function validateSharedGraph(value:unknown,origins:readonly string[],conn
   for(const node of nodes)visit(node.id);
   return graph;
 }
+
+// Merge independent edits by stable entity identifiers. Any overlapping edits require explicit
+// reconciliation; a merged graph must pass the same structural checks as a normal room write.
+export function mergeSharedGraphs(base:SharedGraph,local:SharedGraph,remote:SharedGraph):SharedGraph|null{
+  const equal=(a:unknown,b:unknown)=>stableContent(a)===stableContent(b);
+  let conflict=false;
+  function choose<T>(before:T,mine:T,theirs:T):T{
+    if(equal(mine,theirs)||equal(before,theirs))return mine;
+    if(equal(before,mine))return theirs;
+    conflict=true;return mine;
+  }
+  function collection<T extends {id:string}>(before:T[],mine:T[],theirs:T[]):T[]{
+    const b=new Map(before.map(v=>[v.id,v])),m=new Map(mine.map(v=>[v.id,v])),t=new Map(theirs.map(v=>[v.id,v]));
+    const ids=new Set([...before,...mine,...theirs].map(v=>v.id));
+    return [...ids].flatMap(id=>{const item=choose(b.get(id),m.get(id),t.get(id));return item?[item]:[];});
+  }
+  const definition={...remote.definition,
+    name:choose(base.definition.name,local.definition.name,remote.definition.name),
+    budget:choose(base.definition.budget,local.definition.budget,remote.definition.budget),
+    triggers:collection(base.definition.triggers,local.definition.triggers,remote.definition.triggers),
+    nodes:collection(base.definition.nodes,local.definition.nodes,remote.definition.nodes),
+    edges:collection(base.definition.edges,local.definition.edges,remote.definition.edges)};
+  const positions:SharedGraph['positions']={};
+  for(const node of definition.nodes){const p=choose(base.positions[node.id],local.positions[node.id],remote.positions[node.id]);if(p)positions[node.id]=p;}
+  if(conflict)return null;
+  const result=SharedGraphSchema.safeParse({definition,positions});
+  return result.success?result.data:null;
+}
