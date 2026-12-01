@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {invoiceWorkflow,invoicePolicy} from '../../fixtures/m0/invoice.js';
+import {mergeSharedGraphs,stableContent,validateSharedGraph,type SharedGraph} from '../../shared/collaboration.js';
+const {id:_id,workspaceId:_wid,...definition}=invoiceWorkflow;
+const initial=():SharedGraph=>({definition:structuredClone(definition),positions:{open_portal:{x:0,y:0},read_invoice:{x:300,y:0}}});
+test('independent node positions and configurations merge without losing either editor',()=>{
+ const base=initial(),mine=structuredClone(base),theirs=structuredClone(base);
+ mine.positions.open_portal={x:80,y:60};
+ theirs.definition.nodes[1]!.label='Read reviewed fields';
+ theirs.positions.read_invoice={x:400,y:80};
+ const merged=mergeSharedGraphs(base,mine,theirs)!;
+ assert.deepEqual(merged.positions.open_portal,mine.positions.open_portal);
+ assert.deepEqual(merged.positions.read_invoice,theirs.positions.read_invoice);
+ assert.equal(merged.definition.nodes[1]!.label,'Read reviewed fields');
+ assert.doesNotThrow(()=>validateSharedGraph(merged,invoicePolicy.allowedOrigins,[]));
+ assert.equal(stableContent({b:2,a:{d:4,c:3}}),stableContent({a:{c:3,d:4},b:2}));
+});
+test('overlapping changes conflict, and invalid merged graph cannot be published',()=>{
+ const base=initial(),mine=structuredClone(base),theirs=structuredClone(base);
+ mine.definition.nodes[0]!.label='Mine';
+ theirs.definition.nodes[0]!.label='Theirs';
+ assert.equal(mergeSharedGraphs(base,mine,theirs),null);
+ const invalid=initial();invalid.definition.edges.push({id:'bad_edge',source:'notify_team',target:'open_portal'});
+ assert.throws(()=>validateSharedGraph(invalid,invoicePolicy.allowedOrigins,[]),/Cycle/);
+ const forbidden=initial();forbidden.definition.nodes[0]!.config.url='https://unapproved.example/';
+ assert.throws(()=>validateSharedGraph(forbidden,invoicePolicy.allowedOrigins,[]),/Unapproved/);
+ const connection=initial();connection.definition.nodes[0]!.connectionId='connection_unknown';
+ assert.throws(()=>validateSharedGraph(connection,invoicePolicy.allowedOrigins,[]),/Unknown workspace/);
+ const incomplete=initial();incomplete.definition.nodes[0]!.config={};
+ assert.doesNotThrow(()=>validateSharedGraph(incomplete,invoicePolicy.allowedOrigins,[]));
+});
