@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import flowStyles from '@xyflow/react/dist/style.css?inline';
 import styles from './style.css?inline';
 import studioStyles from './studio.css?inline';
-import { Studio } from './Studio';
+import { Studio, type CanvasEntry } from './Studio';
 import { compileWorkflow } from '../../shared/index';
 import { invoiceWorkflow, invoicePolicy } from '../../fixtures/m0/invoice';
 
@@ -55,7 +55,7 @@ function FixtureCanvas() {
   </div>;
 }
 
-function mountRoot(host: HTMLElement, studio = false) {
+function mountRoot(host: HTMLElement, studio = false, entry?: CanvasEntry) {
   unmount(host);
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   const sheet = document.createElement('style');
@@ -64,12 +64,12 @@ function mountRoot(host: HTMLElement, studio = false) {
   shadow.replaceChildren(sheet, container);
   const root = createRoot(container);
   mounted.set(host, root);
-  root.render(studio ? <Studio /> : <FixtureCanvas />);
+  root.render(studio ? <Studio entry={entry} /> : <FixtureCanvas />);
   host.dataset.mounted = 'true';
 }
 
 export function mount(host: HTMLElement) { mountRoot(host); }
-export function mountStudio(host: HTMLElement) { mountRoot(host, true); }
+export function mountStudio(host: HTMLElement, entry?: CanvasEntry) { mountRoot(host, true, entry); }
 
 export function unmount(host: HTMLElement) {
   mounted.get(host)?.unmount();
