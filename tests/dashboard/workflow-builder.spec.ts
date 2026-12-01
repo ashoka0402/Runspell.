@@ -15,7 +15,9 @@ async function saved(page: Page): Promise<StudioDocument> {
 }
 
 async function addNode(page: Page, action: string, config: unknown, inputs: unknown) {
-  await page.locator('.canvas-library').getByRole('button', {name: new RegExp(action.replace('.', '\\.'))}).click();
+  const category = page.locator('.canvas-category').filter({has:page.getByRole('button', {name: new RegExp(action.replace('.', '\\.')), includeHidden:true})});
+  if (await category.getAttribute('open') === null) await category.locator('summary').click();
+  await category.getByRole('button', {name: new RegExp(action.replace('.', '\\.'))}).click();
   const dialog = page.getByRole('dialog', { name: 'Configure new action' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('New node configuration JSON').fill(JSON.stringify(config));
@@ -39,6 +41,16 @@ test('blank scenario opens the unified three-panel React Flow canvas with real c
   expect(canvas.x + canvas.width).toBeLessThanOrEqual(prompt.x + 1);
   await expect(host.getByRole('heading', { name: 'Prompt Studio', exact: true })).toBeVisible();
   await expect(host.getByLabel('Message', {exact:true})).toBeVisible();
+  await expect(host.getByRole('button',{name:'Connect workspace',exact:true})).toBeVisible();
+  await expect(host.getByPlaceholder('Describe your workflow...')).toBeVisible();
+  await expect(host.locator('.canvas-category[open]')).toHaveCount(0);
+  await expect(host.locator('.canvas-category[data-active=true] > summary')).toHaveText('Browser Automation');
+  await expect(host.locator('.reference-canvas')).toHaveCSS('background-color','rgb(28, 33, 27)');
+  await expect(host.locator('.studio-main-actions .studio-accent').first()).toHaveCSS('background-color','rgb(227, 250, 119)');
+  await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
+  await expect(host.getByRole('button',{name:/browser\.navigate/})).toBeVisible();
+  await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
+  await expect(host.locator('.canvas-category[open]')).toHaveCount(0);
   await host.getByRole('button', { name: 'GHOST', exact: true }).click();
   await expect(host.getByRole('region', { name: 'GHOST browser recorder' })).toBeVisible();
   await expect(host.getByRole('button', { name: 'Start consented recording' })).toBeDisabled();
@@ -52,6 +64,7 @@ test('blank scenario opens the unified three-panel React Flow canvas with real c
 
 test('trigger changes, configured browser nodes, input mappings and undo persist in the same canvas', async ({ page }) => {
   const host = await openBlankScenario(page);
+  await host.locator('.canvas-category > summary').filter({hasText:'Triggers'}).click();
   await host.locator('.canvas-library').getByRole('button',{name:'Webhook',exact:true}).click();
   await host.locator('.canvas-library').getByRole('button',{name:'Schedule',exact:true}).click();
   await host.locator('.canvas-library').getByRole('button',{name:'Manual',exact:true}).click();
@@ -62,6 +75,7 @@ test('trigger changes, configured browser nodes, input mappings and undo persist
   const first = await saved(page);
   expect(first.snapshot.workflow.nodes.map(n=>n.actionType)).toEqual(['browser.navigate','browser.fill']);
   expect(first.snapshot.workflow.nodes[1]?.inputs.value).toEqual({kind:'trigger',field:'search'});
+  await host.locator('.canvas-toolbar-menu > summary').click();
   await host.getByRole('button',{name:'Undo',exact:true}).click();
   await expect(host.locator('.react-flow__node')).toHaveCount(1);
   await host.getByRole('button',{name:'Redo',exact:true}).click();
@@ -77,6 +91,7 @@ test('separate blank scenarios do not overwrite earlier canvases and legacy data
   const legacy = JSON.stringify({blank:{name:'Previous prototype',steps:[{app:'Storefront'}]}});
   await page.addInitScript(value=>{if(!localStorage.getItem('brisko.workflow.drafts'))localStorage.setItem('brisko.workflow.drafts',value)},legacy);
   const host = await openBlankScenario(page);
+  await host.locator('.studio-workflow-settings > summary').click();
   await host.getByRole('textbox',{name:'Workflow name',exact:true}).fill('First workflow');
   await addNode(page,'output.return',{}, {data:{kind:'literal',value:{ok:true}}});
   const firstUrl = page.url();
@@ -88,7 +103,7 @@ test('separate blank scenarios do not overwrite earlier canvases and legacy data
   await expect(page).not.toHaveURL(firstUrl);
   await expect(host.locator('.react-flow__node')).toHaveCount(0);
   await page.goto(firstUrl);
-  await expect(host.getByRole('heading',{name:'First workflow',exact:true})).toBeVisible();
+  await expect(host.locator('.studio-workflow-settings > summary')).toContainText('First workflow');
   await expect(host.locator('.react-flow__node')).toHaveCount(1);
   expect((await saved(page)).snapshot.workflow).toEqual(first.snapshot.workflow);
   expect(await page.evaluate(()=>localStorage.getItem('brisko.workflow.drafts'))).toBe(legacy);
