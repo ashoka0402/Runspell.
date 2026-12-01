@@ -64,6 +64,7 @@ test('connected execution sends the reviewed version and opens its observed run'
   await page.goto('/app/#/studio');
   await page.getByRole('button',{name:'Sign in / load workspaces'}).click();
   await expect(page.getByRole('combobox',{name:'Workspace',exact:true})).toHaveValue(workspace);
+  await page.getByRole('button',{name:'Run',exact:true}).click();
   const toolbar = page.getByRole('region',{name:'Authorized execution controls'});
   await toolbar.getByRole('checkbox').check();
   await toolbar.getByRole('button',{name:'Activate reviewed version'}).click();
