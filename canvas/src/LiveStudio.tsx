@@ -28,9 +28,10 @@ type GenerationResult = {
   assumptions?: string[];
   connectionRequirements?: unknown[];
 };
-export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope, onPolicy }: {
+export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope, onPolicy, compact = false }: {
   current: Workflow;
   tool?: string;
+  compact?: boolean;
   draftScope?: string;
   onPolicy?: (policy: CompilePolicy) => boolean;
   onCandidate: (definition: unknown, policy?: CompilePolicy, preservePositions?: boolean, recordUndo?: boolean) => boolean | void;
@@ -331,22 +332,22 @@ export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, on
     } catch (error) { setNotice((error as Error).message); }
   }
   const diff = proposal && compareGraph(current, proposal.definition);
-  return <section className="studio-panel" aria-label="Authenticated Prompt Studio">
-    <h2>{tool === 'ghost' ? 'GHOST' : tool === 'execute' ? 'Run workflow' : 'Prompt Studio'}</h2><button type="button" disabled={busy || operation} onClick={connect}>Sign in / load workspaces</button>
+  return <section className={`studio-panel${compact ? ' compact-live-panel' : ''}`} aria-label="Authenticated Prompt Studio">
+    {!compact && <h2>{tool === 'ghost' ? 'GHOST' : tool === 'execute' ? 'Run workflow' : 'Prompt Studio'}</h2>}<button className="workspace-connect" type="button" disabled={busy || operation} onClick={connect}>{compact ? (workspace ? 'Refresh workspace' : 'Connect workspace') : 'Sign in / load workspaces'}</button>
     {!!workspaces.length && <label>Workspace<select value={workspace} onChange={event => setWorkspace(event.target.value)} disabled={busy || operation}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {workspace && <div>{onPolicy && <button type="button" disabled={busy || operation} onClick={useWorkspaceCatalog}>Use workspace node catalog</button>}<button type="button" disabled={busy || operation} onClick={listDrafts}>List saved workflows</button>{!!savedWorkflows.length && <><select aria-label="Saved workflow" value={loadId} onChange={event => setLoadId(event.target.value)}>{savedWorkflows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={busy || operation} onClick={() => loadDraft()}>Load selected workflow</button></>}</div>}
+    {workspace && <details className="workspace-options" open={!compact}><summary>Workspace settings</summary>{onPolicy && <button type="button" disabled={busy || operation} onClick={useWorkspaceCatalog}>Use workspace node catalog</button>}<button type="button" disabled={busy || operation} onClick={listDrafts}>List saved workflows</button>{!!savedWorkflows.length && <><select aria-label="Saved workflow" value={loadId} onChange={event => setLoadId(event.target.value)}>{savedWorkflows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={busy || operation} onClick={() => loadDraft()}>Load selected workflow</button></>}</details>}
     {conflict && <div role="alert"><p>Local edits are still in this browser. Copy any edits you want to keep before replacing them with the server revision.</p><button type="button" disabled={operation} onClick={() => { if (confirm('Replace this local draft with the saved server revision?')) void loadDraft(conflict, true); }}>Reload server revision</button></div>}
-    <p role="status">{notice}</p>{!workspace && <p className="studio-hint">Sign in and load the workspace node catalog before configuring real website URLs or connections. Live actions remain gated.</p>}<div hidden={tool !== 'prompt'}><label><input type="checkbox" checked={free} onChange={event => setFree(event.target.checked)} />I verified free allowance and disabled paid overages for this provider.</label>
-    <ol aria-label="AI conversation">{history.map((entry, index) => <li key={index}><strong>{entry.role}: </strong>{entry.text}</li>)}</ol>
-    <label>Message<textarea value={prompt} maxLength={3800} onChange={event => setPrompt(event.target.value)} placeholder="Create, revise or clarify this workflow" /></label>
-    <button type="button" disabled={!workspace || !free || busy || operation || !!conflict || interrupted || !prompt.trim()} onClick={generate}>{busy && pendingGeneration ? 'Planning…' : 'Propose workflow changes'}</button>{pendingGeneration && <button type="button" onClick={cancel}>Cancel generation</button>}
+    {(!compact || workspace || !notice.startsWith('Sign in to use')) && <p className="workspace-notice" role="status">{notice}</p>}{!compact && !workspace && <p className="studio-hint">Sign in and load the workspace node catalog before configuring real website URLs or connections. Live actions remain gated.</p>}<div hidden={tool !== 'prompt'}>{(!compact || workspace) && <label><input type="checkbox" checked={free} onChange={event => setFree(event.target.checked)} />I verified free allowance and disabled paid overages for this provider.</label>}
+    {(!compact || history.length > 0) && <ol aria-label="AI conversation">{history.map((entry, index) => <li key={index}><strong>{entry.role}: </strong>{entry.text}</li>)}</ol>}
+    <label className="prompt-composer"><span className={compact ? 'visually-hidden' : undefined}>Message</span><textarea value={prompt} maxLength={3800} onChange={event => setPrompt(event.target.value)} placeholder={compact ? 'Describe your workflow...' : 'Create, revise or clarify this workflow'} /></label>
+    <button className="prompt-propose" type="button" disabled={!workspace || !free || busy || operation || !!conflict || interrupted || !prompt.trim()} title={!workspace ? 'Connect a workspace first' : !free ? 'Verify provider allowance first' : undefined} onClick={generate}>{busy && pendingGeneration ? 'Planning…' : 'Propose workflow changes'}</button>{pendingGeneration && <button type="button" onClick={cancel}>Cancel generation</button>}
     {interrupted && <button type="button" disabled={busy} onClick={reconnectGeneration}>Reconnect to generation</button>}
-    <button type="button" disabled={!workspace || busy || operation || !!conflict} onClick={() => save().then(() => setNotice('Draft saved to the authenticated workspace.')).catch(error => setNotice(error.message))}>Save draft to workspace</button>
+    {(!compact || workspace) && <button type="button" disabled={!workspace || busy || operation || !!conflict} onClick={() => save().then(() => setNotice('Draft saved to the authenticated workspace.')).catch(error => setNotice(error.message))}>Save draft to workspace</button>}
     </div><div hidden={tool !== 'execute'}><ConnectedControls onRunEvidence={onRunEvidence} workspace={workspace} remote={remote} save={async () => {
       if (busy) throw new Error('Wait for authoring to finish before using execution controls.');
       return save();
     }} selectedId={selectedId} current={current} notice={setNotice} />
-    </div><div><ConnectionsPanel workspace={workspace} /></div><div hidden={tool !== 'ghost'}><RecordingPanel workspace={workspace} current={current} onCandidate={onCandidate} /></div>
+    </div><div hidden={compact && !workspace && tool === 'prompt'}><ConnectionsPanel workspace={workspace} /></div><div hidden={tool !== 'ghost'}><RecordingPanel workspace={workspace} current={current} onCandidate={onCandidate} /></div>
     {proposal && diff && <div hidden={tool !== 'prompt'} aria-label="Review AI revision"><h3>Review proposed graph</h3>
       <p>Green marks additions, amber marks changes, and red marks removals. The canvas labels proposed nodes and summarizes changed connections here.</p>
       <ul>{Object.entries(diff.nodes).map(([id, change]) => <li key={id}>{change}: {proposal.definition.nodes.find(node => node.id === id)?.label ?? current.nodes.find(node => node.id === id)?.label ?? id}</li>)}
