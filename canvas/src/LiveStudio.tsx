@@ -28,10 +28,11 @@ type GenerationResult = {
   assumptions?: string[];
   connectionRequirements?: unknown[];
 };
-export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope, onPolicy, compact = false }: {
+export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope, onPolicy, compact = false, onWorkspaceChange }: {
   current: Workflow;
   tool?: string;
   compact?: boolean;
+  onWorkspaceChange?: (workspace:string)=>void;
   draftScope?: string;
   onPolicy?: (policy: CompilePolicy) => boolean;
   onCandidate: (definition: unknown, policy?: CompilePolicy, preservePositions?: boolean, recordUndo?: boolean) => boolean | void;
@@ -40,6 +41,7 @@ export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, on
   onPreview: (preview: Preview | null) => void;
 }) {
   const [workspace, setWorkspace] = useState('');
+  useEffect(()=>{onWorkspaceChange?.(workspace);},[workspace,onWorkspaceChange]);
   const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string }>>([]);
   const [remote, setRemote] = useState<Remote | null>(null);
   const [prompt, setPrompt] = useState('');
