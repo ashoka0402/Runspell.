@@ -254,10 +254,10 @@ Keep the Python preview server running. The isolated canvas bundle is generated 
 | Workspace overview | [localhost:8000/app/#/overview](http://localhost:8000/app/#/overview) |
 | Scenarios | [localhost:8000/app/#/scenarios](http://localhost:8000/app/#/scenarios) |
 | M0 compatibility lab | [localhost:8000/app/#/m0](http://localhost:8000/app/#/m0) |
-| Prompt Studio | [localhost:8000/app/#/studio](http://localhost:8000/app/#/studio) |
+| Unified workflow canvas | Workspace → New scenario → Blank scenario |
 | Flight Recorder | [localhost:8000/app/#/runs/recorder](http://localhost:8000/app/#/runs/recorder) |
 
-Prompt Studio offers an offline invoice fixture and a connected editor. The preview stores local drafts in browser storage, retaining the existing `brisko.workflow.drafts` key for compatibility. Use **Sign in / load workspaces** in Connected Prompt Studio to work with the configured local API.
+Runspell has one primary React Flow editor. Open **New scenario → Blank scenario** to create a new canvas. Its node library is on the left, the graph is in the center, and Prompt Studio is on the right. The top **GHOST**, **Validate**, and **Run** controls open the actual recorder, schema validator, and authorized execution controls. Each new canvas has its own saved draft; reopen it from the **New scenario** menu. Sign in and use the workspace node catalog to configure approved destinations. The former `#/studio` URL remains a compatibility entry to the same renderer and previous saved canvas. Legacy `brisko.workflow.drafts` data is preserved; unsupported preview modules are displayed as a reference, not converted into fake executable actions. The isolated M0 fixture is retained for developer checks only. Local GHOST requires the configured demo recorder; remote recording and live-provider acceptance remain gated.
 
 ## Backend setup
 
