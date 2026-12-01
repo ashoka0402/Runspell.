@@ -215,8 +215,9 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
 
   return <div className="studio" ref={element} onKeyDown={event => event.stopPropagation()}>
     <header className="studio-header">
-      <div className="studio-heading"><a href="#/scenarios" className="studio-back">← Back</a><h1>Runspell Canvas</h1></div><div className="studio-main-actions" aria-label="Workflow actions"><button type="button" className="studio-accent" onClick={() => showTool('ghost')}>GHOST</button><button type="button" onClick={validate}>Validate</button><button type="button" className="studio-accent" onClick={() => showTool('execute')}>Run</button></div>
+      <div className="studio-heading"><a href="#/scenarios" className="studio-back">← Back</a><h1>Runspell Canvas</h1></div>
       <div className="studio-badges"><span>{document.editingPolicy ? 'Connected draft' : 'Offline prototype'}</span><span>{document.editingPolicy ? 'Authenticated authoring' : 'Mock planner'}</span><small>Saved in this browser</small></div>
+      <div className="studio-main-actions" aria-label="Workflow actions"><button type="button" className="studio-accent" onClick={() => showTool('ghost')}>GHOST</button><button type="button" onClick={validate}>Validate</button><button type="button" className="studio-accent" onClick={() => showTool('execute')}>Run</button></div>
     </header>
     {entry.legacyModules?.length ? <details className="studio-prototype-note"><summary>Previous preview workflow · rebuild with supported nodes</summary><p>{entry.legacyModules.join(' → ')}</p><p>Legacy simulated modules are not executable backend actions. The original draft is preserved. Rebuild or import a canonical workflow before running.</p></details> : null}
     {error && <div className="studio-alert" role="alert"><span>{error}</span><button type="button" className="studio-text-button" onClick={reload}>Reload saved draft</button></div>}
