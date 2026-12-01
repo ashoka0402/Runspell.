@@ -222,8 +222,8 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   useEffect(()=>{if(entry.draftKey || !selected || playing)return;const timer=setTimeout(saveNode,500);return()=>clearTimeout(timer);},[nodeLabel,nodeConfig,nodeInputs,nodeConnection,selected?.id,playing]);
 
   function selectNode(id: string) {
-    if (entry.draftKey && selected && id !== selectedId && (nodeLabel!==selected.label || nodeConfig!==JSON.stringify(selected.config,null,2) || nodeInputs!==JSON.stringify(selected.inputs,null,2) || nodeConnection!==(selected.connectionId||'')) && !confirm('Discard unsaved node settings?')) return;
-    setSelectedId(id); if(id)showTool('inspector'); else showTool('prompt');
+    if (entry.draftKey && selected && id !== selectedId && (nodeLabel!==selected.label || nodeConfig!==JSON.stringify(selected.config,null,2) || nodeInputs!==JSON.stringify(selected.inputs,null,2) || nodeConnection!==(selected.connectionId||'')) && !confirm('Discard unsaved node settings?')) return false;
+    setSelectedId(id); if(id)showTool('inspector'); else showTool('prompt');return true;
   }
 
   function applyNodeSuggestion(node:WorkflowNode,policy:CompilePolicy,before:string,workspace:string):boolean {
