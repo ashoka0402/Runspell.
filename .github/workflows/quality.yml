@@ -49,7 +49,8 @@ jobs:
 
   browser:
     name: Browser UI
-    runs-on: windows-latest
+    # Windows cannot check out a repository whose name ends in a period.
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -62,7 +63,7 @@ jobs:
           python-version: "3.13"
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install chrome
+      - run: npx playwright install --with-deps chrome
       - run: npm run test:browser
       - name: Upload browser failure evidence
         if: failure()
