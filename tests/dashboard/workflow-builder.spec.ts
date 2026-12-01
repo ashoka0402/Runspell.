@@ -55,8 +55,8 @@ test('blank scenario opens the unified three-panel React Flow canvas with real c
   await expect(host.getByPlaceholder('Describe your workflow...')).toBeVisible();
   await expect(host.locator('.canvas-category[open]')).toHaveCount(0);
   await expect(host.locator('.canvas-category[data-active=true] > summary')).toHaveText('Browser Automation');
-  await expect(host.locator('.reference-canvas')).toHaveCSS('background-color','rgb(28, 33, 27)');
-  await expect(host.locator('.studio-main-actions .studio-accent').first()).toHaveCSS('background-color','rgb(227, 250, 119)');
+  await expect(host.locator('.reference-canvas')).toHaveCSS('background-color','rgb(18, 23, 20)');
+  await expect(host.locator('.studio-main-actions .studio-accent').first()).toHaveCSS('background-color','rgb(217, 245, 139)');
   await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
   await expect(host.getByRole('button',{name:/browser\.navigate/})).toBeVisible();
   await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
@@ -189,4 +189,49 @@ test('AI configuration is reviewed before applying to only the selected node',as
   expect(requests).toBe(2);
   await page.reload();
   expect((await saved(page)).snapshot.workflow.nodes[0]?.config.url).toBe('https://portal.example/invoice/reviewed');
+});
+
+test('actual node wrappers have no white backing and horizontal handles connect and follow drag',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ const host=await openBlankScenario(page);
+ await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
+ await host.getByRole('button',{name:/browser\.navigate/}).click();
+ await host.getByRole('button',{name:/browser\.click/}).click();
+ const cards=host.locator('.react-flow__node-workflow');
+ await expect(cards).toHaveCount(2);
+ await host.locator('.canvas-toolbar-menu > summary').click();
+ await host.getByRole('button',{name:'Fit view',exact:true}).click();
+ await host.locator('.canvas-toolbar-menu > summary').click();
+ const first=cards.nth(0),second=cards.nth(1);
+ await expect(first).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+ await expect(first).toHaveCSS('padding','0px');
+ await expect(first.locator('.workflow-node')).toHaveCSS('background-color','rgb(34, 45, 38)');
+ await expect.poll(async()=>{
+   const a=await first.boundingBox(),b=await first.locator('.workflow-node').boundingBox();
+   return a&&b?Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y),Math.abs(a.width-b.width),Math.abs(a.height-b.height)):999;
+ }).toBeLessThan(2);
+ const output=first.locator('[data-handleid="flow-out"]'),input=second.locator('[data-handleid="flow-in"]');
+ const from=(await output.boundingBox())!,to=(await input.boundingBox())!;
+ const sx=from.x+from.width/2,sy=from.y+from.height/2,tx=to.x+to.width/2,ty=to.y+to.height/2;
+ await page.mouse.move(sx,sy);await page.mouse.down();await page.mouse.move(tx,ty,{steps:18});await page.mouse.up();
+ await expect.poll(async()=> (await saved(page)).snapshot.workflow.edges.length).toBe(1);
+ const path=host.locator('.react-flow__edge-path');
+ await expect(path).toHaveCount(1);
+ async function endpointError(){
+   const a=(await output.boundingBox())!,b=(await input.boundingBox())!;
+   return path.evaluate((element,handles)=>{
+     const line=element as unknown as SVGPathElement;
+     const matrix=line.getScreenCTM()!;
+     const start=line.getPointAtLength(0).matrixTransform(matrix),end=line.getPointAtLength(line.getTotalLength()).matrixTransform(matrix);
+     return Math.max(Math.hypot(start.x-handles[0],start.y-handles[1]),Math.hypot(end.x-handles[2],end.y-handles[3]));
+   },[a.x+a.width/2,a.y+a.height/2,b.x+b.width/2,b.y+b.height/2]);
+ }
+ await expect.poll(endpointError).toBeLessThan(5);
+ const card=(await second.locator('.node-card-heading').boundingBox())!;
+ await page.mouse.move(card.x+card.width/2,card.y+card.height/2);
+ await page.mouse.down();await page.mouse.move(card.x+card.width/2+30,card.y+card.height/2+95,{steps:12});await page.mouse.up();
+ await expect.poll(endpointError).toBeLessThan(5);
+ await page.reload();
+ await expect(host.locator('.react-flow__edge-path')).toHaveCount(1);
+ await expect.poll(endpointError).toBeLessThan(5);
 });
