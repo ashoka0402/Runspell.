@@ -2,7 +2,7 @@
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useReactFlow, useNodesState, useViewportStore, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type NodeProps, type EdgeProps, type Node, type Connection } from '@xyflow/react';
 import { loadEditorPreferences, saveEditorPreferences } from '../../studio/editor-preferences';
 import { gsap } from 'gsap';
-import { Box, Globe, GitBranch, Hand, Terminal, Undo2, Redo2, MousePointerClick, ScanText, Download, Type, Sparkles, Mail, FileSpreadsheet, Github, MessageSquare, ArrowUpRight, Zap } from 'lucide-react';
+import { Globe, GitBranch, Hand, Terminal, Undo2, Redo2, MousePointerClick, ScanText, Download, Type, Sparkles, Mail, FileSpreadsheet, GitPullRequest, MessageSquare, ArrowUpRight, Zap } from 'lucide-react';
 import { NodeSchema, actionRegistry, type ActionType, type Workflow } from '../../shared/index';
 import type { ElkNode } from 'elkjs';
 import { invoiceWorkflow } from '../../fixtures/m0/invoice';
@@ -17,7 +17,7 @@ const categories = ['Triggers','Browser Automation','API Actions','AI Processing
 function categoryOf(id:string) { const prefix=id.split('.')[0]; return prefix==='browser' ? 'Browser Automation' : ['api','http'].includes(prefix) ? 'API Actions' : prefix==='ai' ? 'AI Processing' : ['condition','data'].includes(prefix) ? 'Logic' : prefix==='human' ? 'Human Approvals' : prefix==='output' ? 'Outputs' : 'Integrations'; }
 const nodeLabels: Record<string,string> = {'browser.navigate':'Open webpage','browser.click':'Click element','browser.fill':'Fill field','browser.extract':'Extract data','browser.download':'Download file','browser.read_invoice':'Read invoice','http.request':'HTTP request','api.request':'API request','ai.generate':'Generate text','ai.summarize':'Summarize text','ai.extract':'Extract with AI','condition.compare':'Compare values','data.transform':'Transform data','data.to_rows':'Convert to rows','human.approval':'Request approval','slack.notify':'Slack message','sheets.read':'Read spreadsheet','sheets.append':'Append spreadsheet row','sheets.update':'Update spreadsheet','resend.send':'Send email','github.read_pr':'Read GitHub pull request','output.return':'Return result','output.save_artifact':'Save artifact','output.webhook':'Send webhook'};
 const icons = { browser: Globe, api: Terminal, human: Hand, engine: GitBranch };
-const actionIcons:Record<string,typeof Globe>={'browser.navigate':Globe,'browser.click':MousePointerClick,'browser.fill':Type,'browser.extract':ScanText,'browser.download':Download,'browser.read_invoice':ScanText,'ai.generate':Sparkles,'ai.summarize':Sparkles,'ai.extract':Sparkles,'resend.send':Mail,'sheets.read':FileSpreadsheet,'sheets.append':FileSpreadsheet,'sheets.update':FileSpreadsheet,'github.read_pr':Github,'slack.notify':MessageSquare,'output.return':ArrowUpRight,'output.save_artifact':Download,'output.webhook':Zap};
+const actionIcons:Record<string,typeof Globe>={'browser.navigate':Globe,'browser.click':MousePointerClick,'browser.fill':Type,'browser.extract':ScanText,'browser.download':Download,'browser.read_invoice':ScanText,'ai.generate':Sparkles,'ai.summarize':Sparkles,'ai.extract':Sparkles,'resend.send':Mail,'sheets.read':FileSpreadsheet,'sheets.append':FileSpreadsheet,'sheets.update':FileSpreadsheet,'github.read_pr':GitPullRequest,'slack.notify':MessageSquare,'output.return':ArrowUpRight,'output.save_artifact':Download,'output.webhook':Zap};
 function iconFor(type:string){return actionIcons[type]??icons[actionRegistry[type as ActionType]?.manifest.runtime??'engine'];}
 const WorkflowNode = memo(function WorkflowNode({ data, selected }: NodeProps) {
   const detail = useViewportStore(state => state.transform[2] > 1.1 ? 2 : state.transform[2] > .5 ? 1 : 0);
@@ -115,7 +115,7 @@ function Inner(props: Props) {
     }
     animateLayout.current=false;setNodes(targets);
   }, [props.workflow, props.positions, props.selectedId, props.runEvidence, props.replayMode, props.preview, diff, setNodes]);
-  useEffect(() => { if(restored.current)return;const timer=setTimeout(()=>flow.fitView({padding:.2}),50); return()=>clearTimeout(timer); },[props.workflow.nodes.length]);
+  useEffect(() => { if(restored.current||!props.workflow.nodes.length)return;const timer=setTimeout(()=>{if(!restored.current){void flow.fitView({padding:.2});restored.current=true;}},50);return()=>clearTimeout(timer); },[props.workflow.nodes.length]);
   function commit(next: Graph, record = true) {
     const now = current.current;
     const applied=now.change(next);
