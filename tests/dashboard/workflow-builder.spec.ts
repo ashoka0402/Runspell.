@@ -146,3 +146,47 @@ test('desktop canvas fits the viewport, and nodes can be placed before setting t
   await host.getByRole('button',{name:'Validate',exact:true}).click();
   await expect(host.getByRole('status').filter({hasText:'Definition valid:'})).toBeVisible();
 });
+
+test('AI configuration is reviewed before applying to only the selected node',async({page})=>{
+  const workspace='00000000-0000-4000-8000-000000000111';
+  let requests=0;
+  await page.addInitScript(()=>Object.assign(window,{Clerk:{session:{getToken:async()=>'test-session'}}}));
+  await page.route('http://127.0.0.1:8002/api/v1/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    if(path.endsWith('/me'))return route.fulfill({headers,json:{workspaces:[{id:workspace,name:'Test workspace'}]}});
+    if(path.endsWith('/node-catalog'))return route.fulfill({headers,json:{allowedOrigins:['https://portal.example'],connections:[]}});
+    if(path.endsWith('/ai/node-configuration')){
+      requests++;
+      const body=route.request().postDataJSON();
+      expect(body.freeAllowanceConfirmed).toBe(true);
+      const node=body.workflow.nodes.find((item:{id:string})=>item.id===body.nodeId);
+      expect(node.actionType).toBe('browser.navigate');
+      return route.fulfill({status:201,headers,json:{status:'node_configuration',node:{...node,config:{url:'https://portal.example/invoice/reviewed'}},assumptions:[],usage:{totalTokens:30}}});
+    }
+    return route.fulfill({status:404,headers,json:{code:'UNEXPECTED_TEST_ROUTE'}});
+  });
+  const host=await openBlankScenario(page);
+  await host.getByRole('button',{name:'Connect workspace',exact:true}).click();
+  await expect(host.getByRole('combobox',{name:'Workspace',exact:true})).toHaveValue(workspace);
+  await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
+  await host.getByRole('button',{name:/browser\.navigate/}).click();
+  await host.locator('.react-flow__node').first().click();
+  const panel=host.getByRole('region',{name:'AI node configuration'});
+  await panel.getByLabel('Describe node behavior').fill('Open the approved invoice portal');
+  await expect(panel.getByRole('button',{name:'Suggest configuration'})).toBeDisabled();
+  await panel.getByRole('checkbox').check();
+  await panel.getByRole('button',{name:'Suggest configuration'}).click();
+  await expect(panel.getByText('Proposed settings')).toBeVisible();
+  expect((await saved(page)).snapshot.workflow.nodes[0]?.config).toEqual({});
+  await panel.getByRole('button',{name:'Discard',exact:true}).click();
+  expect((await saved(page)).snapshot.workflow.nodes[0]?.config).toEqual({});
+  await panel.getByRole('button',{name:'Suggest configuration'}).click();
+  await panel.getByRole('button',{name:'Apply configuration'}).click();
+  await expect.poll(async()=> (await saved(page)).snapshot.workflow.nodes[0]?.config.url).toBe('https://portal.example/invoice/reviewed');
+  await expect(host.getByRole('textbox',{name:'Url',exact:true})).toHaveValue('https://portal.example/invoice/reviewed');
+  expect(requests).toBe(2);
+  await page.reload();
+  expect((await saved(page)).snapshot.workflow.nodes[0]?.config.url).toBe('https://portal.example/invoice/reviewed');
+});
