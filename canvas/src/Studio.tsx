@@ -9,7 +9,7 @@ import { invoiceMockEvidence, invoicePolicy } from '../../fixtures/m0/invoice';
 import {
   EXAMPLE_PROMPT, STUDIO_STORAGE_KEY, acceptProposal, advanceGeneration, cancelGeneration, createStudioDocument,
   editNode, importWorkflow, loadStudio, proposeEdit, reconnectGeneration, resumeGeneration,
-  saveStudio, startGeneration, replaceCanvasGraph, type StudioDocument,
+  saveStudio, startGeneration, replaceCanvasGraph, type StudioDocument, type StorageLike,
 } from '../../studio/model';
 
 type Proposal = ReturnType<typeof proposeEdit>;
@@ -25,10 +25,19 @@ function message(error: unknown): string {
   return 'The change could not be saved. Your previous draft is unchanged.';
 }
 
-function initialState(): { document: StudioDocument | null; error: string } {
+export type CanvasEntry = { draftKey?: string; name?: string; legacyModules?: string[] };
+function scopedStorage(key: string): StorageLike {
+  return { getItem: () => localStorage.getItem(key), setItem: (_key, value) => localStorage.setItem(key, value) };
+}
+function initialState(storage: StorageLike, entry: CanvasEntry): { document: StudioDocument | null; error: string } {
   try {
-    const existing = loadStudio(localStorage);
-    return { document: existing ?? saveStudio(localStorage, createStudioDocument(), null), error: '' };
+    const existing = loadStudio(storage);
+    const fresh = createStudioDocument();
+    if (entry.draftKey) {
+      fresh.snapshot.workflow.id = 'workflow_' + crypto.randomUUID().replaceAll('-', '');
+      fresh.snapshot.workflow.name = (entry.name || 'Untitled scenario').slice(0,100);
+    }
+    return { document: existing ?? saveStudio(storage, fresh, null), error: '' };
   } catch (error) { return { document: null, error: message(error) }; }
 }
 
@@ -42,13 +51,16 @@ function legacyDrafts(): { entries: Array<[string, unknown]>; error: string } {
   } catch (error) { return { entries: [], error: message(error) }; }
 }
 
-export function Studio() {
-  const [initial] = useState(initialState);
+export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
+  const storageKey = entry.draftKey ? STUDIO_STORAGE_KEY + '.' + entry.draftKey : STUDIO_STORAGE_KEY;
+  const [storage] = useState(() => scopedStorage(storageKey));
+  const [initial] = useState(() => initialState(storage, entry));
   const [document, setDocument] = useState(initial.document);
   const documentRef = useRef(document);
   const [error, setError] = useState(initial.error);
   const [notice, setNotice] = useState('');
   const [rightTab, setRightTab] = useState('prompt');
+  function showTool(tab: string) { setRightTab(tab); const details = rightPanel.current?.querySelector('details'); if (details) details.open = true; rightPanel.current?.scrollTo({top:0}); }
   const [panels]=useState(loadEditorPreferences);
   const rightPanel=useRef<HTMLElement>(null);
   useEffect(()=>{const panel=rightPanel.current;if(!panel)return;let timer:ReturnType<typeof setTimeout>;const observer=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(innerWidth>780)saveEditorPreferences({rightWidth:Math.min(600,Math.max(240,panel.getBoundingClientRect().width))});},250);});observer.observe(panel);return()=>{observer.disconnect();clearTimeout(timer);};},[]);
@@ -57,7 +69,7 @@ export function Studio() {
   const [graphPreview, setGraphPreview] = useState<(Pick<Workflow, 'nodes' | 'edges'> & {complete: boolean}) | null>(null);
   const [acceptedUndo, setAcceptedUndo] = useState<{workflow: Workflow; positions: StudioDocument['positions']} | null>(null);
   const runEvidence = replayEvidence ?? liveEvidence;
-  const [prompt, setPrompt] = useState(initial.document?.prompt || EXAMPLE);
+  const [prompt, setPrompt] = useState(initial.document?.prompt || (entry.draftKey ? '' : EXAMPLE));
   const [playing, setPlaying] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [nodeLabel, setNodeLabel] = useState('');
@@ -79,7 +91,7 @@ export function Studio() {
     const current = documentRef.current;
     if (!current) return false;
     try {
-      const next = saveStudio(localStorage, change(current), current.storageRevision);
+      const next = saveStudio(storage, change(current), current.storageRevision);
       documentRef.current = next; setDocument(next); setError(''); setNotice('');
       return true;
     } catch (error) { setPlaying(false); setError(message(error)); return false; }
@@ -88,23 +100,23 @@ export function Studio() {
   function reload() {
     setPlaying(false);
     try {
-      const saved = loadStudio(localStorage);
+      const saved = loadStudio(storage);
       if (!saved) throw new Error('No saved studio draft was found. Reload the page to start a fresh local draft.');
-      documentRef.current = saved; setDocument(saved); setPrompt(saved.prompt || EXAMPLE); setProposal(null);
+      documentRef.current = saved; setDocument(saved); setPrompt(saved.prompt || (entry.draftKey ? '' : EXAMPLE)); setProposal(null);
       setError(''); setNotice('Loaded the saved draft. Any unfinished build remains paused.');
     } catch (error) { setError(message(error)); }
   }
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === STUDIO_STORAGE_KEY || event.key === null) {
+      if (event.key === storageKey || event.key === null) {
         setPlaying(false);
         setError('The saved draft changed in another tab. Reload the saved draft before making more changes.');
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
     if (!playing || !document) return;
@@ -176,7 +188,7 @@ export function Studio() {
     return false;
   }
 
-  if (!document) return <div className="studio" ref={element}><h1>Prompt Studio</h1><div className="studio-alert" role="alert">{error}</div><p>The stored data has not been reset or overwritten.</p><button type="button" onClick={reload}>Reload saved draft</button></div>;
+  if (!document) return <div className="studio" ref={element}><h1>Runspell Canvas</h1><div className="studio-alert" role="alert">{error}</div><p>The stored data has not been reset or overwritten.</p><button type="button" onClick={reload}>Reload saved draft</button></div>;
 
   const snapshot = document.snapshot;
   const edges = snapshot.workflow.edges.map(edge => ({ id: edge.id, source: edge.source, target: edge.target, label: edge.branch }));
@@ -187,26 +199,26 @@ export function Studio() {
 
   return <div className="studio" ref={element} onKeyDown={event => event.stopPropagation()}>
     <header className="studio-header">
-      <div><span className="studio-eyebrow">BUILD A WORKFLOW</span><h1>Prompt Studio</h1><p>Describe the handoff. Review every step.</p></div>
+      <div className="studio-heading"><a href="#/scenarios" className="studio-back">← Back</a><h1>Runspell Canvas</h1></div><div className="studio-main-actions" aria-label="Workflow actions"><button type="button" className="studio-accent" onClick={() => showTool('ghost')}>GHOST</button><button type="button" onClick={validate}>Validate</button><button type="button" className="studio-accent" onClick={() => showTool('execute')}>Run</button></div>
       <div className="studio-badges"><span>{document.editingPolicy ? 'Connected draft' : 'Offline prototype'}</span><span>{document.editingPolicy ? 'Authenticated authoring' : 'Mock planner'}</span><small>Saved in this browser</small></div>
     </header>
-    <div className="studio-prototype-note">Local fixture authoring assembles one invoice example without provider calls. Connected Prompt Studio uses the authenticated API for saved drafts, reviewed AI proposals and authorized execution. No workflow executes merely by editing.</div>
+    {entry.legacyModules?.length ? <details className="studio-prototype-note"><summary>Previous preview workflow · rebuild with supported nodes</summary><p>{entry.legacyModules.join(' → ')}</p><p>Legacy simulated modules are not executable backend actions. The original draft is preserved. Rebuild or import a canonical workflow before running.</p></details> : null}
     {error && <div className="studio-alert" role="alert"><span>{error}</span><button type="button" className="studio-text-button" onClick={reload}>Reload saved draft</button></div>}
     {notice && <p className="studio-notice" role="status">{notice}</p>}
     <div className="studio-layout">
       <main className="studio-canvas-panel">
-        <div className="studio-canvas-heading"><div><h2>{snapshot.workflow.name || 'Your workflow'}</h2><p>Draft revision {snapshot.revision} · {snapshot.workflow.triggers.map(trigger => trigger.type).join(', ')} trigger kind · draft definition</p></div><span className="studio-draft-tag">Draft only</span></div>
+        <div className="studio-canvas-heading"><div><h2>{snapshot.workflow.name || 'Your workflow'}</h2><label className="studio-name-label">Workflow name<input aria-label="Workflow name" value={snapshot.workflow.name} maxLength={100} onChange={event => { const name=event.target.value; if(name.trim()) commit(current => replaceCanvasGraph(current,{...current.snapshot.workflow,name},current.positions)); }} /></label><p>Draft revision {snapshot.revision} · {snapshot.workflow.triggers.map(trigger => trigger.type).join(', ')} trigger kind · draft definition</p></div><span className="studio-draft-tag">Draft only</span></div>
         <div className="studio-flow engineered-flow" data-testid="studio-flow">
-          <CanvasEditor generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={id => { setSelectedId(id); setRightTab('inspector'); }} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
+          <CanvasEditor generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={id => { setSelectedId(id); showTool('inspector'); }} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
         </div>
-        <div className="studio-step-strip" aria-label="Editable workflow steps">{snapshot.workflow.nodes.map((node, index) => <button type="button" key={node.id} className={node.id === selectedId ? 'selected' : ''} onClick={() => { setSelectedId(node.id); setRightTab('inspector'); }}><small>{index + 1}</small>{node.label}</button>)}</div>
+        <div className="studio-step-strip" aria-label="Editable workflow steps">{snapshot.workflow.nodes.map((node, index) => <button type="button" key={node.id} className={node.id === selectedId ? 'selected' : ''} onClick={() => { setSelectedId(node.id); showTool('inspector'); }}><small>{index + 1}</small>{node.label}</button>)}</div>
         <div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete}>View sample result</button><button type="button" disabled title="Use Activate reviewed version in the Connected Prompt Studio execution toolbar">Activate unavailable here</button></div></div>
         {showSample && <div className="studio-sample" role="status"><h3>Illustrative invoice sample · not executed</h3><p>{invoiceMockEvidence.invoiceId} · sample amount {invoiceMockEvidence.amount.toLocaleString('en-IN')}</p><p>{invoiceMockEvidence.note}</p></div>}
       </main>
-      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={panels.rightOpen} onToggle={e=>saveEditorPreferences({rightOpen:e.currentTarget.open})}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => setRightTab(key)}>{label}</button>)}</div>
+      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={panels.rightOpen} onToggle={e=>saveEditorPreferences({rightOpen:e.currentTarget.open})}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['ghost','GHOST recorder'],['execute','Execution'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => showTool(key)}>{label}</button>)}</div>
+      <div hidden={!['prompt','ghost','execute'].includes(rightTab)}><LiveStudio tool={rightTab} draftScope={entry.draftKey} onRunEvidence={setLiveEvidence} onPreview={setGraphPreview} current={snapshot.workflow} selectedId={selectedId} onCandidate={importValue} /></div>
       <div className="studio-prompt-panel" hidden={rightTab !== 'prompt'}>
-        <section className="studio-panel">
-          <LiveStudio onRunEvidence={setLiveEvidence} onPreview={setGraphPreview} current={snapshot.workflow} selectedId={selectedId} onCandidate={importValue} /><h2>Start with the outcome</h2>
+        <details className="studio-panel studio-offline" open={!entry.draftKey}><summary>Offline invoice example</summary><h2>Start with the outcome</h2>
           <label htmlFor="studio-prompt">What should this workflow do?</label>
           <textarea id="studio-prompt" value={prompt} onChange={event => setPrompt(event.target.value)} maxLength={2000} rows={5} placeholder="Collect one invoice and request approval…" />
           <p className="studio-hint" id="studio-mock-help">Build mock draft creates the fixed local invoice example; it does not execute it or configure real actions. To execute a reviewed activated version, use Start manual run in Connected Prompt Studio.</p>
@@ -223,14 +235,14 @@ export function Studio() {
           {snapshot.failure && <div className="studio-callout"><h3>Build stopped</h3><p>{snapshot.failure.message}</p></div>}
           {!!document.assumptions.length && <div className="studio-assumptions"><h3>Example assumptions</h3><ul>{document.assumptions.map((assumption, index) => <li key={index}>{assumption}</li>)}</ul></div>}
           {!!snapshot.warnings.length && <div className="studio-assumptions"><h3>Review warnings</h3><ul>{snapshot.warnings.map(warning => <li key={warning.eventId}>{warning.message}</li>)}</ul></div>}
-        </section>
-        <section className="studio-panel">
+        </details>
+        <details className="studio-panel studio-offline" open={!entry.draftKey}><summary>Offline example editing</summary>
           <h2>Refine the draft</h2><label htmlFor="studio-edit-prompt">Ask for a mock suggestion</label>
           <input id="studio-edit-prompt" value={editPrompt} onChange={event => setEditPrompt(event.target.value)} maxLength={500} />
           <p className="studio-hint">Try “change threshold to 25000”, “rename node read_invoice to Read vendor invoice”, or “switch trigger to webhook”.</p>
           <button type="button" onClick={suggest} disabled={playing || !snapshot.workflow.nodes.length}>Suggest edit</button>
           {proposal && <div className="studio-proposal" aria-label="Proposed edit"><h3>{proposal.description}</h3><div><strong>Before</strong><pre>{proposal.before}</pre></div><div><strong>After</strong><pre>{proposal.after}</pre></div><div className="studio-button-row"><button type="button" className="studio-primary" onClick={() => { if (commit(current => acceptProposal(current, proposal))) { setProposal(null); setNotice('Reviewed change saved to the draft. Nothing was activated.'); } }}>Accept change</button><button type="button" onClick={() => { setProposal(null); setNotice('Suggestion rejected. Draft unchanged.'); }}>Reject change</button></div></div>}
-        </section>
+        </details>
       </div>
       <div className="studio-inspector" hidden={rightTab !== 'inspector'}>
         <section className="studio-panel"><h2>Step details</h2>{selected ? <form onSubmit={event => { event.preventDefault(); saveNode(); }}><p className="studio-action-type">{selected.actionType}</p><label htmlFor="studio-node-label">Step label</label><input id="studio-node-label" value={nodeLabel} onChange={event => setNodeLabel(event.target.value)} maxLength={100} required /><label htmlFor="studio-node-config">Configuration JSON</label><textarea id="studio-node-config" value={nodeConfig} onChange={event => setNodeConfig(event.target.value)} rows={8} spellCheck={false} /><label htmlFor="studio-node-inputs">Typed input mappings JSON</label><textarea id="studio-node-inputs" value={nodeInputs} onChange={event=>setNodeInputs(event.target.value)} rows={5}/><label htmlFor="studio-node-connection">Credential connection reference</label><input id="studio-node-connection" value={nodeConnection} onChange={event=>setNodeConnection(event.target.value)} placeholder="Server connection ID; never paste secrets"/><details><summary>Declared outputs</summary><pre>{JSON.stringify(actionRegistry[selected.actionType as ActionType]?.manifest.outputSchema,null,2)}</pre></details><p className="studio-hint">Only the supported fields for this step are accepted. Values are never executed here.</p><button type="submit" disabled={playing}>Save step changes</button><div className="studio-permission"><strong>{actionRegistry[selected.actionType as ActionType]?.manifest.sideEffect === 'unsafe_write' ? 'External write · verify outcome' : 'Read or control step'}</strong><p>Required scopes: {actionRegistry[selected.actionType as ActionType]?.manifest.scopes.join(', ') || 'No external account'}</p></div></form> : <p>Select a step on the graph or in the list to edit its label and configuration.</p>}</section>
