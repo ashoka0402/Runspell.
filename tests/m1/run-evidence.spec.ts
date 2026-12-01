@@ -19,14 +19,15 @@ test('pinned replay highlights only the observed conditional edge and shows sani
     ],
   }))});
   await page.getByRole('button',{name:/ARTIFACT_UNAVAILABLE/}).click();
-  await expect(page.locator('[data-testid="rf__edge-check_download"] path').first()).toHaveCSS('stroke','rgb(85, 147, 74)');
-  await expect(page.locator('[data-testid="rf__edge-check_approve"] path').first()).not.toHaveCSS('stroke','rgb(85, 147, 74)');
+  const observedStroke = 'rgb(129, 201, 138)';
+  await expect(page.locator('[data-testid="rf__edge-check_download"] path').first()).toHaveCSS('stroke',observedStroke);
+  await expect(page.locator('[data-testid="rf__edge-check_approve"] path').first()).not.toHaveCSS('stroke',observedStroke);
   await page.locator('.studio-step-strip').getByRole('button',{name:/Download invoice/}).click();
   await page.getByRole('tab',{name:'Run Details'}).click();
   await expect(page.getByText('13 ms',{exact:true})).toBeVisible();
   await expect(page.getByText('download_invoice · failed · ARTIFACT_UNAVAILABLE',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Reset replay'}).click();
-  await expect(page.locator('[data-testid="rf__edge-check_download"] path').first()).not.toHaveCSS('stroke','rgb(85, 147, 74)');
+  await expect(page.locator('[data-testid="rf__edge-check_download"] path').first()).not.toHaveCSS('stroke',observedStroke);
 });
 
 test('connected execution sends the reviewed version and opens its observed run', async ({page}) => {

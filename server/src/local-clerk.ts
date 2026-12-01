@@ -33,7 +33,7 @@ export function localClerkConfig(publishableKey: string) {
 export function exposeLocalClerk(app: FastifyInstance, config: ReturnType<typeof localClerkConfig> | { provider: 'local-preview' }) {
   app.addHook('onRequest', async (request, reply) => {
     const path = request.url.split('?')[0];
-    const editorPath = config.provider === 'clerk' && /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/(?:workflows|ai\/generations|connections|node-catalog|runtime|operations|recordings)(?:\/|$)/i.test(path);
+    const editorPath = config.provider === 'clerk' && /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/(?:workflows|ai\/(?:generations|node-configuration)|connections|node-catalog|runtime|operations|recordings|collaboration)(?:\/|$)/i.test(path);
     if (!editorPath && request.method !== 'GET' && request.method !== 'OPTIONS') return;
     const allowedPath = path === '/api/v1/auth/config' || path === '/api/v1/me'
       || runHistoryPath.test(path) || editorPath;

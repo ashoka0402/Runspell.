@@ -178,7 +178,7 @@ test('AI configuration is reviewed before applying to only the selected node',as
   await expect(panel.getByRole('button',{name:'Suggest configuration'})).toBeDisabled();
   await panel.getByRole('checkbox').check();
   await panel.getByRole('button',{name:'Suggest configuration'}).click();
-  await expect(panel.getByText('Proposed settings')).toBeVisible();
+  await expect(panel.getByText('Proposed settings', { exact: true })).toBeVisible();
   expect((await saved(page)).snapshot.workflow.nodes[0]?.config).toEqual({});
   await panel.getByRole('button',{name:'Discard',exact:true}).click();
   expect((await saved(page)).snapshot.workflow.nodes[0]?.config).toEqual({});

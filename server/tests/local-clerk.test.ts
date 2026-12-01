@@ -19,11 +19,13 @@ test('editor CORS permits bearer writes only from approved local origins and kee
   for (const preview of [false, true]) {
     const app = Fastify(); t.after(() => app.close());
     exposeLocalClerk(app, preview ? { provider: 'local-preview' } : localClerkConfig(publishableKey));
-    const url = '/api/v1/workspaces/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/workflows';
-    const allowed = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'http://localhost:8000', 'access-control-request-method': 'POST' } });
-    assert.equal(allowed.statusCode, preview ? 404 : 204);
-    const denied = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'https://outside.example', 'access-control-request-method': 'POST' } });
-    assert.equal(denied.headers['access-control-allow-origin'], undefined);
+    for (const path of ['workflows', 'collaboration', 'ai/node-configuration']) {
+      const url = `/api/v1/workspaces/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/${path}`;
+      const allowed = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'http://localhost:8000', 'access-control-request-method': 'POST' } });
+      assert.equal(allowed.statusCode, preview ? 404 : 204, path);
+      const denied = await app.inject({ method: 'OPTIONS', url, headers: { origin: 'https://outside.example', 'access-control-request-method': 'POST' } });
+      assert.equal(denied.headers['access-control-allow-origin'], undefined, path);
+    }
   }
 });
 

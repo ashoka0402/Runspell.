@@ -28,8 +28,8 @@ async function start() {
     assertLocalPreviewDatabase(identityConnectionString, 'runspell_identity_local');
   }
   const publishableKey = process.env.CLERK_PUBLISHABLE_KEY?.trim();
-  const clerk = publishableKey ? localClerkConfig(publishableKey) : undefined;
-  const oidc = clerk ? undefined : {
+  const clerk = !localPreview && publishableKey ? localClerkConfig(publishableKey) : undefined;
+  const oidc = localPreview || clerk ? undefined : {
     issuer: setting('RUNSPELL_OIDC_ISSUER'),
     audience: setting('RUNSPELL_OIDC_AUDIENCE'),
     jwksUrl: setting('RUNSPELL_OIDC_JWKS_URL'),
@@ -51,7 +51,7 @@ async function start() {
     const resolveActor = (issuer: string, subject: string) => resolveOidcActor(identityPool, issuer, subject);
     const verifyIdentity = clerk
       ? buildClerkAuthenticator({ issuer: clerk.frontendApi, authorizedParties: localClerkParties, resolveActor })
-      : buildOidcAuthenticator({ ...oidc!, resolveActor });
+      : oidc && buildOidcAuthenticator({ ...oidc, resolveActor });
     app = buildDraftApi({
       pool, allowedOrigins,
       runtime: {
@@ -65,7 +65,7 @@ async function start() {
       },
       recordingSessionFactory: process.env.RUNSPELL_ENABLE_LOCAL_DEMO_RECORDING === 'true' ? localDemoRecorder(pool) : undefined,
       authenticate: async (request) => localPreview && allowLocalPreview(request)
-        ? localPreviewActorId : verifyIdentity(request),
+        ? localPreviewActorId : (await verifyIdentity?.(request)) ?? null,
       previewMembership: localPreview ? { actorId: localPreviewActorId, workspaceId: localWorkspaceId } : undefined,
     });
     if (localPreview) exposeLocalClerk(app, { provider: 'local-preview' });
