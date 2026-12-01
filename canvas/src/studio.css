@@ -401,3 +401,36 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .reference-canvas .node-ai-diff pre,:host-context(.darkmode) .node-ai-diff pre{background:#1e281b;color:#d9ebce}
 .reference-canvas .node-ai-assistant .node-ai-generate{background:#e3fa77;color:#111410;border-color:#bed75b}
 @media(prefers-reduced-motion:reduce){.run-edge-motion,.studio .workflow-node[data-running-motion=true],.node-run-indicator,.run-hud-dot{animation:none!important;transition:none!important}}
+
+/* Compact registry-backed cards; flow handles are separate from typed data ports. */
+.studio .workflow-node{position:relative;width:236px;min-height:110px;padding:12px 13px;border-radius:11px}
+.node-card-heading{display:flex;gap:10px;align-items:center;min-width:0}
+.node-card-heading>div{min-width:0}
+.node-card-heading strong{display:block;overflow-wrap:anywhere;font-size:14px}
+.node-card-heading small{margin:2px 0 0;font-size:10px;overflow-wrap:anywhere}
+.node-icon-chip,.library-action-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:8px;background:#dce8cf;color:#456233}
+.library-action-icon{width:27px;height:27px;border-radius:6px}
+.workflow-node[data-category="Browser Automation"] .node-icon-chip{background:#dceaff;color:#235a98}
+.workflow-node[data-category="API Actions"] .node-icon-chip{background:#d9efeb;color:#21796e}
+.workflow-node[data-category="AI Processing"] .node-icon-chip{background:#eedfff;color:#7846a7}
+.workflow-node[data-category="Logic"] .node-icon-chip{background:#f7ecd4;color:#8c651f}
+.workflow-node[data-category="Human Approvals"] .node-icon-chip{background:#ffead4;color:#995321}
+.workflow-node[data-category="Integrations"] .node-icon-chip{background:#d8ecf0;color:#286975}
+.workflow-node[data-category="Outputs"] .node-icon-chip{background:#dcefd7;color:#356b2c}
+.reference-canvas .library-action-icon{background:#4b5c3e;color:#e3fa77}
+.studio .workflow-node .node-card-summary{border-top:1px solid #879a7540;padding-top:7px;margin-top:9px}
+.studio .workflow-node .node-ports{display:flex;gap:4px;min-height:0;flex-wrap:wrap}
+.studio .workflow-node .node-ports[data-detail=false] span{font-size:0;padding:0;border:0}
+.studio .workflow-node .node-ports .react-flow__handle{width:8px;height:8px;min-width:8px;min-height:8px;border:1px solid #f1f5ed;background:#879a75}
+.studio .workflow-node .react-flow__handle[data-handleid="flow-in"],.studio .workflow-node .react-flow__handle[data-handleid="flow-out"]{width:13px;height:13px;background:#627e3e;border:2px solid #e3fa77}
+.node-branches{display:flex;justify-content:space-around;gap:6px;margin:10px 0 0;font-size:10px;font-weight:700}
+.node-branches span:first-child{color:#6aaf63}
+.node-branches span:last-child{color:#dca572}
+.studio .node-branches .react-flow__handle[data-handleid="branch:true"]{background:#63ac56}
+.studio .node-branches .react-flow__handle[data-handleid="branch:false"]{background:#cf945e}
+.canvas-branch-label{position:absolute;pointer-events:none;border-radius:5px;padding:2px 6px;background:#e0ecd8;color:#355c2f;font-size:10px;font-weight:700}
+.canvas-branch-label[data-branch=false]{background:#f9e6d6;color:#965526}
+.canvas-insert-banner{position:absolute;top:42px;left:8px;z-index:9;padding:7px 9px;border:1px solid #80955f;background:#e5edda;color:#35462b;border-radius:7px;font-size:12px;display:flex;align-items:center;gap:6px}
+.reference-canvas .canvas-insert-banner{background:#384531;color:#e8f1d9}
+.studio .canvas-library button .library-action-icon{flex:none}
+.studio .canvas-library button>span:last-child{min-width:0;text-align:left;overflow-wrap:anywhere}
