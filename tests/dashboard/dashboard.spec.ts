@@ -15,13 +15,16 @@ test('a scenario folder stays selected and list rows open scenarios', async ({ p
   await expect(page.getByRole('heading', { name: 'New order → packing slip', exact: true })).toBeVisible();
 });
 
-test('a template opens a named draft with editable steps', async ({ page }) => {
+test('a preview template opens the unified canvas with its original module reference', async ({ page }) => {
   await page.goto('/app/#/scenarios/templates');
   const template = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Low stock → reorder', exact: true }) });
   await template.getByRole('button', { name: 'Use template' }).click();
-  await expect(page.locator('#workflow-name')).toHaveValue('Low stock → reorder');
-  await expect(page.locator('#builder [data-action="workflow-edit"]').first()).toBeVisible();
-  await page.getByRole('button', { name: /Back/ }).click();
+  await expect(page.getByRole('heading', { name: 'Runspell Canvas', exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Low stock → reorder');
+  await page.getByText('Previous preview workflow · rebuild with supported nodes').click();
+  await expect(page.getByText('Schedule → Sheets → Filter → Mail')).toBeVisible();
+  await expect(page.locator('#builder')).toHaveCount(0);
+  await page.getByRole('link', { name: /Back/ }).click();
   await expect(page.getByRole('heading', { name: 'Scenarios', exact: true })).toBeVisible();
 });
 
