@@ -38,6 +38,8 @@ test('connected execution sends the reviewed version and opens its observed run'
   const definition = {...first.snapshot.workflow,id:`workflow_${workflowId.replaceAll('-','')}`,workspaceId:`workspace_${workspace.replaceAll('-','')}`};
   const workflowDigest = await workflowFingerprint(definition);
   let runBody: unknown;
+  let finishRun=false;
+  let pollStatus='running';
   await page.addInitScript(value => {
     localStorage.setItem('relay.studio.v1', value);
     Object.assign(window, { Clerk:{ session:{getToken:async () => 'test-session'} } });
@@ -55,9 +57,11 @@ test('connected execution sends the reviewed version and opens its observed run'
     if (method === 'POST' && path.endsWith('/runs')) {
       runBody = route.request().postDataJSON(); json = {id:runId,status:'accepted'}; status=202;
     }
-    if (path.endsWith('/runs/'+runId)) {json = {id:runId,mode:'read_only',status:'succeeded',workflowDigest,version_id:versionId,source:'manual'}; status=200;}
+    if (path.endsWith('/runs/'+runId)) {pollStatus=finishRun?'succeeded':'running';json = {id:runId,mode:'read_only',status:pollStatus,workflowDigest,version_id:versionId,source:'manual'}; status=200;}
     if (path.endsWith('/events')) {
-      json = {nextCursor:'1',events:[{at:'2026-12-01T00:00:00Z',event:{kind:'step',nodeId:'return',status:'succeeded',durationMs:2,attempt:1,outputFields:['data']}}]}; status=200;
+      const after=new URL(route.request().url()).searchParams.get('after');
+      const events=after==='0'?[{at:'2026-12-01T00:00:00Z',event:{kind:'step',nodeId:'return',status:'running',attempt:1}}]:pollStatus==='succeeded'&&after==='1'?[{at:'2026-12-01T00:00:01Z',event:{kind:'step',nodeId:'return',status:'succeeded',durationMs:2,attempt:1,outputFields:['data']}}]:[];
+      json={nextCursor:after==='0'?'1':pollStatus==='succeeded'?'2':after??'0',events};status=200;
     }
     await route.fulfill({status,headers,json});
   });
@@ -69,7 +73,14 @@ test('connected execution sends the reviewed version and opens its observed run'
   await toolbar.getByRole('checkbox').check();
   await toolbar.getByRole('button',{name:'Activate reviewed version'}).click();
   await toolbar.getByRole('button',{name:'Start manual run'}).click();
+  const running=page.locator('.workflow-node[data-status="running"]');
+  await expect(running).toHaveAttribute('data-running-motion','true');
+  await expect(running).toHaveCSS('animation-name','run-node-pulse');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(running).toHaveCSS('animation-name','none');
+  finishRun=true;
   await expect(toolbar.getByText(`Run ${runId}: succeeded`)).toBeVisible();
+  await expect(page.locator('.workflow-node[data-status="succeeded"]')).toHaveAttribute('data-running-motion','false');
   expect(runBody).toEqual({inputs:{},versionId});
   await expect(page.locator('.workflow-node[data-status="succeeded"]')).toHaveCount(1);
 });
