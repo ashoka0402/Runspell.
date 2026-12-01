@@ -148,3 +148,61 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .studio-right-sidebar {flex:none;}
 .studio-execution-drawer {flex-basis:100%;width:100%;}
 @media(max-width:780px){.studio-layout{display:block;}.studio-canvas-panel{min-width:0;}.studio-right-sidebar{width:100% !important;min-width:0;}}
+
+/* Unified canvas: full-width header, categorized node library, working area, and right tools. */
+.studio{padding:0;min-width:0}
+.studio-header{align-items:center;gap:12px;margin:0 0 12px;padding:12px 16px;border:1px solid var(--line,#d5ddcc);border-radius:16px;background:var(--card,#f7f9f4)}
+.studio-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.studio-heading h1{font-size:clamp(20px,2vw,30px);letter-spacing:-.035em;margin:0}
+.studio-back{color:inherit;font-size:12px;text-decoration:none;border:1px solid var(--line,#d5ddcc);border-radius:8px;padding:6px 9px}
+.studio-main-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.studio-main-actions button{font-weight:600;padding:9px 14px}
+.studio-main-actions .studio-accent{background:#e3fa77;color:#111410;border-color:#bed75b}
+.studio-main-actions .studio-accent:hover{background:#d1ed61;color:#111410}
+.studio-badges{gap:5px;max-width:220px}
+.studio-badges>span{padding:4px 8px;font-size:10px}
+.studio-badges small{font-size:10px}
+.studio-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,340px);gap:10px;align-items:start}
+.studio-canvas-panel{min-width:0;border-radius:14px}
+.studio-canvas-heading{padding:9px 13px;align-items:center}
+.studio-canvas-heading h2{margin:0 0 4px}
+.studio-name-label{display:flex;gap:6px;align-items:center;font-size:11px;margin:3px 0}
+.studio-name-label input{padding:4px 8px;font-size:12px;width:min(100%,230px)}
+.engineered-flow{height:max(510px,calc(100dvh - 260px))}
+.canvas-library{padding:10px;flex:none}
+.canvas-library>summary{font-size:15px;margin-bottom:8px}
+.canvas-library details{margin:9px 0}
+.canvas-library details>summary{display:flex;align-items:center;gap:7px;font-size:12px;padding:7px 5px;border-radius:7px;background:#e8eddf}
+.canvas-library details>summary svg{flex:none}
+.canvas-library button{padding:7px;font-size:12px}
+.canvas-library button[aria-pressed=true]{background:#e3fa77;color:#111410;border-color:#bed75b}
+.canvas-library button small{font-size:10px;display:block;opacity:.8}
+.canvas-empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;z-index:2;padding:25px}
+.canvas-empty strong{font-size:19px}
+.canvas-empty p{max-width:240px;font-size:12px;margin-top:6px}
+.studio-right-sidebar{width:100%!important;min-width:0;max-width:none;resize:none;max-height:max(620px,calc(100dvh - 135px));overflow:auto;background:var(--card,#f7f9f4);border:1px solid var(--line,#d5ddcc);border-radius:14px;padding:9px}
+.studio-right-sidebar [role=tablist]{position:sticky;top:0;z-index:2;background:var(--card,#f7f9f4);padding:5px 0 8px}
+.studio-right-sidebar [role=tab]{font-size:11px;padding:6px 8px}
+.studio-right-sidebar .studio-panel{border-radius:12px;padding:13px;margin-bottom:8px}
+.studio-right-sidebar .studio-panel h2{font-size:18px}
+.studio-right-sidebar .studio-panel label{font-size:12px}
+.studio-right-sidebar textarea{min-height:100px}
+.studio-right-sidebar input[type=checkbox]{width:auto;margin:0 5px 0 0}
+.studio-offline summary{font-size:12px;cursor:pointer}
+.studio-execution-drawer{grid-column:1 / -1}
+:host-context(.darkmode){color-scheme:dark;color:#edf3e8}
+:host-context(.darkmode) p,:host-context(.darkmode) label,:host-context(.darkmode) .studio-hint,:host-context(.darkmode) .studio-badges small,:host-context(.darkmode) .studio-assumptions ul,:host-context(.darkmode) .studio-build-state span{color:#b9c6b3}
+:host-context(.darkmode) .studio-panel,:host-context(.darkmode) .studio-canvas-panel,:host-context(.darkmode) .canvas-library,:host-context(.darkmode) .studio-header,:host-context(.darkmode) .studio-right-sidebar,:host-context(.darkmode) .studio-right-sidebar [role=tablist]{background:#292f27;border-color:#485144}
+:host-context(.darkmode) .studio-flow,:host-context(.darkmode) .canvas-surface{background:#1c211b}
+:host-context(.darkmode) .canvas-library details>summary,:host-context(.darkmode) button,:host-context(.darkmode) input,:host-context(.darkmode) textarea,:host-context(.darkmode) select{background:#353e31;color:#eff3e9;border-color:#56634e}
+:host-context(.darkmode) button:hover:not(:disabled){background:#485640;color:#fff}
+:host-context(.darkmode) .studio-accent,:host-context(.darkmode) .canvas-library button[aria-pressed=true],:host-context(.darkmode) [role=tab][aria-selected=true],:host-context(.darkmode) .studio-badges>span:first-child{background:#e3fa77;color:#111410;border-color:#bed75b}
+:host-context(.darkmode) .studio-badges>span{background:#353e31;color:#eff3e9;border-color:#56634e}
+:host-context(.darkmode) .studio-canvas-heading,:host-context(.darkmode) .canvas-toolbar,:host-context(.darkmode) .canvas-library{border-color:#485144}
+:host-context(.darkmode) .workflow-node{background:#303a2c;color:#eff3e9;border-color:#84937b}
+:host-context(.darkmode) .workflow-node small{color:#c2cebb}
+:host-context(.darkmode) .canvas-add-node,:host-context(.darkmode) .canvas-context{background:#292f27;color:#eff3e9;border-color:#56634e}
+:host-context(.darkmode) .react-flow__controls-button,:host-context(.darkmode) .react-flow__minimap{background:#353e31;color:#eff3e9}
+:host-context(.darkmode) .studio-prototype-note,:host-context(.darkmode) .studio-callout,:host-context(.darkmode) .studio-sample{background:#333e2d;border-color:#56634e;color:#e0ebd7}
+@media(max-width:1000px){.studio-layout{grid-template-columns:minmax(0,1fr) 280px}.studio-badges{display:none}.canvas-library{max-width:155px}.studio-header{flex-wrap:wrap}}
+@media(max-width:780px){.studio-layout{display:flex;flex-direction:column}.studio-canvas-panel,.studio-right-sidebar{width:100%;max-height:none}.studio-main-actions{margin:0}.engineered-flow{height:520px}.canvas-library{max-width:135px}.studio-heading h1{font-size:21px}.studio-header{flex-direction:row;align-items:center}.studio-main-actions button{padding:7px 10px}}
