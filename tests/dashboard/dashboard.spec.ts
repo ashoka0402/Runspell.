@@ -112,3 +112,34 @@ test('overview usage cards lift on hover and respect reduced motion', async ({ p
   await cards.first().hover();
   await expect(cards.first()).toHaveCSS('transform', 'none');
 });
+
+test('billing uses consistent INR prices across plans, payment and invoices', async ({ page }) => {
+  await page.goto('/app/#/billing/plan');
+  const planOptions = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Plan options', exact: true }) });
+  for (const [name, price] of [['Free', '₹0'], ['Starter', '₹499'], ['Core', '₹1,499'], ['Scale', '₹3,999']]) {
+    const row = planOptions.locator('.settings-row').filter({ has: page.getByText(name, { exact: true }) });
+    await expect(row.getByText(price + ' / month', { exact: true })).toBeVisible();
+    if (name !== 'Core') {
+      await row.getByRole('button', { name: 'View', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByText(price + ' per month.', { exact: false })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+    }
+  }
+  await expect(page.getByText('Core · ₹1,499 / month', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Payment', exact: true }).click();
+  await expect(page.getByText('Billing currency: Indian rupee (INR · ₹)', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Invoices', exact: true }).click();
+  const invoices = page.getByRole('table');
+  await expect(invoices.getByText('₹1,499.00', { exact: true })).toHaveCount(3);
+  await expect(invoices).not.toContainText('€');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    invoices.getByRole('button', { name: 'Download sample' }).first().click(),
+  ]);
+  const stream = await download.createReadStream();
+  expect(stream).not.toBeNull();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  expect(Buffer.concat(chunks).toString('utf8')).toContain('Amount: ₹1,499.00');
+});
