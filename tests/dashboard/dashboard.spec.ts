@@ -20,6 +20,7 @@ test('a preview template opens the unified canvas with its original module refer
   const template = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Low stock → reorder', exact: true }) });
   await template.getByRole('button', { name: 'Use template' }).click();
   await expect(page.getByRole('heading', { name: 'Runspell Canvas', exact: true })).toBeVisible();
+  await page.locator('.studio-workflow-settings > summary').click();
   await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Low stock → reorder');
   await page.getByText('Previous preview workflow · rebuild with supported nodes').click();
   await expect(page.getByText('Schedule → Sheets → Filter → Mail')).toBeVisible();
