@@ -115,6 +115,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   const [legacyId, setLegacyId] = useState(legacy.entries[0]?.[0] || '');
   const element = useRef<HTMLDivElement>(null);
   const selected = document?.snapshot.workflow.nodes.find(node => node.id === selectedId);
+  const selectedContent = selected ? JSON.stringify(selected) : '';
   useEffect(() => { setLiveEvidence(EMPTY_RUN_EVIDENCE); setReplayEvidence(null); setGraphPreview(null); }, [document?.snapshot.workflow]);
 
   function commit(change: (current: StudioDocument) => StudioDocument): boolean {
@@ -160,7 +161,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   useEffect(() => {
     setNodeLabel(selected?.label || ''); setNodeConfig(JSON.stringify(selected?.config || {}, null, 2));
     setNodeInputs(JSON.stringify(selected?.inputs || {},null,2));setNodeConnection(selected?.connectionId || '');
-  }, [selected]);
+  }, [selectedContent]);
 
   function build() {
     setProposal(null); setShowSample(false); setReplaceRequested(false);
