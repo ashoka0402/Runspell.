@@ -15,6 +15,7 @@ import { registerRuntimeRoutes, type RuntimeOptions } from './runtime/routes.js'
 import { registerOperations } from './operations.js';
 import { registerRecordingRoutes, type RecordingSessionFactory } from './recording/routes.js';
 import { registerNodeTests } from './node-tests.js';
+import { registerCollaboration } from './collaboration.js';
 import { definitionSchema, plannerInput, plannerOutput, promptSchema, restoreUnchangedValues, revisionSchema } from './planner.js';
 
 const uuid = z.uuid().transform((id) => id.toLowerCase());
@@ -604,6 +605,7 @@ export function buildDraftApi({ pool, authenticate, allowedOrigins, planner = ge
   registerRuntimeRoutes(app, { ...runtime, inWorkspace, allowedOrigins: policy.allowedOrigins });
   registerOperations(app, inWorkspace);
   registerNodeTests(app, inWorkspace);
+  registerCollaboration(app,inWorkspace,policy.allowedOrigins);
   registerRecordingRoutes(app, { inWorkspace, sessionFactory: recordingSessionFactory });
   return app;
 }
