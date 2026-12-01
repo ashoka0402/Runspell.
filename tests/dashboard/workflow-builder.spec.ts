@@ -28,7 +28,7 @@ async function addNode(page: Page, action: string, config: unknown, inputs: unkn
   await expect(node.getByText('Needs configuration')).toBeVisible();
   await node.click();
   await expect(page.getByRole('heading',{name:'Step details',exact:true})).toBeVisible();
-  await page.locator('.node-advanced > summary').click();
+  if(await page.locator('.node-advanced').getAttribute('open')===null)await page.locator('.node-advanced > summary').click();
   await page.getByLabel('Configuration JSON',{exact:true}).fill(JSON.stringify(config));
   await page.getByLabel('Typed input mappings JSON',{exact:true}).fill(JSON.stringify(inputs));
   await page.getByRole('button',{name:'Save step changes'}).click();
