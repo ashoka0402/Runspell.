@@ -490,3 +490,17 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .reference-canvas .studio-inspector[hidden],.reference-canvas .studio-prompt-panel[hidden]{display:none!important}
 @media(max-width:850px){.reference-canvas .canvas-library{width:150px!important}}
 @media(max-width:760px){.reference-canvas .canvas-library{width:132px!important}}
+
+.canvas-collaboration{position:relative;flex:none}
+.collaboration-toggle{white-space:nowrap}
+.collaboration-popover{position:absolute;right:0;top:calc(100% + 8px);width:min(330px,calc(100vw - 24px));padding:14px;z-index:40;background:#202c25;color:#edf3ed;border:1px solid #4c6254;border-radius:11px;box-shadow:0 8px 35px #0007}
+.collaboration-popover h3{font-size:15px;margin:0 0 7px;color:#d9f58b}
+.collaboration-popover p{font-size:12px;line-height:1.45;color:#b7c6bc;margin:7px 0;overflow-wrap:anywhere}
+.collaboration-popover label{font-size:12px;color:#b7c6bc;margin:8px 0}
+.collaboration-popover input{width:100%;font-size:12px}
+.collaboration-popover button{margin:3px 4px 3px 0}
+.collaboration-conflict{padding:8px;background:#49372c;border-radius:7px;border:1px solid #94714c}
+.collaborator-cursor{position:absolute;top:0;left:0;pointer-events:none;display:flex;align-items:flex-start;gap:2px;z-index:1000}
+.collaborator-cursor span{background:#b8e6ff;color:#17282e;border-radius:4px;padding:3px 5px;font-size:11px;white-space:nowrap;margin-top:14px}
+.studio .workflow-node .react-flow__handle-left{left:0}
+.studio .workflow-node .react-flow__handle-right{right:0}
