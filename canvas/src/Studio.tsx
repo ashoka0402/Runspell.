@@ -5,6 +5,8 @@ import { EMPTY_RUN_EVIDENCE, type RunEvidence } from './run-evidence';
 import { LiveStudio } from './LiveStudio';
 import { NodeAssistant } from './NodeAssistant';
 import { CanvasEditor } from './CanvasEditor';
+import { Collaboration,graphForSharing } from './Collaboration';
+import type { SharedGraph,SharedPoint,Participant } from '../../shared/collaboration';
 import { guaranteedUpstream, compatibleOutput } from './graph-logic';
 import { actionRegistry, compileWorkflow, NodeSchema, type ActionType, type CompilePolicy, type Workflow, type WorkflowNode } from '../../shared/index';
 import { invoiceMockEvidence, invoicePolicy } from '../../fixtures/m0/invoice';
@@ -93,6 +95,10 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   const [notice, setNotice] = useState('');
   const [rightTab, setRightTab] = useState('prompt');
   const [assistantWorkspace,setAssistantWorkspace]=useState('');
+  const [collaborationActive,setCollaborationActive]=useState(false);
+  const [collaborators,setCollaborators]=useState<Participant[]>([]);
+  const [cursor,setCursor]=useState<SharedPoint|null>(null);
+  const [draggingNode,setDraggingNode]=useState(false);
   const [toolsOpen,setToolsOpen]=useState(true);
   function showTool(tab: string) { setRightTab(tab); setToolsOpen(true); rightPanel.current?.scrollTo({top:0}); }
   const [panels]=useState(loadEditorPreferences);
@@ -130,6 +136,20 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
       documentRef.current = next; setDocument(next); setError(''); setNotice('');
       return true;
     } catch (error) { setPlaying(false); setError(message(error)); return false; }
+  }
+
+  const inspectorDirty=!!selected&&(nodeLabel!==selected.label||nodeConfig!==JSON.stringify(selected.config,null,2)||nodeInputs!==JSON.stringify(selected.inputs,null,2)||nodeConnection!==(selected.connectionId||''));
+  function applySharedGraph(graph:SharedGraph,policy:CompilePolicy):boolean{
+    if(playing||draggingNode||inspectorDirty)return false;
+    const saved=commit(current=>{
+      if(current.pendingEvents.length)throw Error('Finish or cancel the current generation before receiving shared changes.');
+      const prior=current.snapshot.workflow;
+      if(prior.workspaceId!==invoicePolicy.workspaceId&&prior.workspaceId!==policy.workspaceId)throw Error('Draft belongs to a different workspace.');
+      const base={...current,editingPolicy:policy,snapshot:{...current.snapshot,status:'idle' as const,workflow:{...prior,workspaceId:policy.workspaceId}},pendingEvents:[],targetWorkflow:null};
+      return replaceCanvasGraph(base,{...graph.definition,id:prior.id,workspaceId:policy.workspaceId},graph.positions);
+    });
+    if(saved){setAcceptedUndo(null);setGraphPreview(null);setProposal(null);if(selectedId&&!graph.definition.nodes.some(n=>n.id===selectedId))setSelectedId('');}
+    return saved;
   }
 
   function reload() {
@@ -283,7 +303,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
     <header className="studio-header">
       <div className="studio-heading"><a href="#/scenarios" className="studio-back" aria-label="Back to scenarios" title="Back to scenarios">←</a><h1>Runspell Canvas</h1></div>
       <div className="studio-badges"><span>{document.editingPolicy ? 'Connected draft' : 'Offline prototype'}</span><span>{document.editingPolicy ? 'Authenticated authoring' : 'Mock planner'}</span><small>Saved in this browser</small></div>
-      <div className="studio-main-actions" aria-label="Workflow actions"><button type="button" className="studio-accent" onClick={() => showTool('ghost')}>GHOST</button><button type="button" onClick={validate}>Validate</button><button type="button" className="studio-accent" onClick={() => showTool('execute')}>Run</button></div>
+      <div className="studio-main-actions" aria-label="Workflow actions"><Collaboration workspace={assistantWorkspace} graph={graphForSharing(snapshot.workflow,document.positions)} selectedId={selectedId} cursor={cursor} blocked={playing||draggingNode||inspectorDirty||!!document.pendingEvents.length} onRemote={applySharedGraph} onPeers={setCollaborators} onActive={setCollaborationActive} connect={()=>showTool('prompt')}/><button type="button" className="studio-accent" onClick={() => showTool('ghost')}>GHOST</button><button type="button" onClick={validate}>Validate</button><button type="button" className="studio-accent" onClick={() => showTool('execute')}>Run</button></div>
     </header>
     {entry.legacyModules?.length ? <details className="studio-prototype-note"><summary>Previous preview workflow · rebuild with supported nodes</summary><p>{entry.legacyModules.join(' → ')}</p><p>Legacy simulated modules are not executable backend actions. The original draft is preserved. Rebuild or import a canonical workflow before running.</p></details> : null}
     {error && <div className="studio-alert" role="alert"><span>{error}</span><button type="button" className="studio-text-button" onClick={reload}>Reload saved draft</button></div>}
@@ -292,7 +312,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
       <main className="studio-canvas-panel">
         {!entry.draftKey && <><div className="studio-canvas-heading"><div><h2>{snapshot.workflow.name || 'Your workflow'}</h2><label className="studio-name-label">Workflow name<input aria-label="Workflow name" value={snapshot.workflow.name} maxLength={100} onChange={event => { const name=event.target.value; if(name.trim()) commit(current => replaceCanvasGraph(current,{...current.snapshot.workflow,name},current.positions)); }} /></label><p>Draft revision {snapshot.revision} · {snapshot.workflow.triggers.map(trigger => trigger.type).join(', ')} trigger kind · draft definition</p></div><span className="studio-draft-tag">Draft only</span></div></>}
         <div className="studio-flow engineered-flow" data-testid="studio-flow">
-          <CanvasEditor configureEveryNode={!!entry.draftKey} generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} replayMode={!!replayEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={selectNode} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
+          <CanvasEditor collaborators={collaborators} collaborationActive={collaborationActive} onCursor={setCursor} onDragging={setDraggingNode} configureEveryNode={!!entry.draftKey} generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} replayMode={!!replayEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={selectNode} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
         </div>
         <div className="studio-step-strip" aria-label="Editable workflow steps">{snapshot.workflow.nodes.map((node, index) => <button type="button" key={node.id} className={node.id === selectedId ? 'selected' : ''} onClick={() => selectNode(node.id)}><small>{index + 1}</small>{node.label}</button>)}</div>
         {entry.draftKey ? <details className="studio-workflow-settings"><summary>Workflow settings · {snapshot.workflow.name}</summary><div className="studio-canvas-heading"><div><h2>{snapshot.workflow.name || 'Your workflow'}</h2><label className="studio-name-label">Workflow name<input aria-label="Workflow name" value={snapshot.workflow.name} maxLength={100} onChange={event => { const name=event.target.value; if(name.trim()) commit(current => replaceCanvasGraph(current,{...current.snapshot.workflow,name},current.positions)); }} /></label><p>Draft revision {snapshot.revision} · {snapshot.workflow.triggers.map(trigger => trigger.type).join(', ')} trigger kind · draft definition</p></div><span className="studio-draft-tag">Draft only</span></div><div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete || !document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice')}>View sample result</button><button type="button" onClick={() => showTool('execute')}>Execution settings</button></div></div></details> : <><div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete || !document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice')}>View sample result</button><button type="button" onClick={() => showTool('execute')}>Execution settings</button></div></div></>}
