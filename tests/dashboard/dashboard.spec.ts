@@ -70,3 +70,45 @@ test('workspace, notifications, and scenario controls open their own menus', asy
   await page.getByRole('button', { name: 'Scenario details' }).click();
   await expect(page.getByRole('heading', { name: 'New order → packing slip', exact: true })).toBeVisible();
 });
+
+test('overview forecast actions align and open distinct destinations', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/app/#/overview');
+  await expect(page.getByText('Good morning, Harshit', { exact: true })).toBeVisible();
+  const add = page.getByRole('button', { name: 'Add 5,000 · ₹999', exact: true });
+  const plans = page.getByRole('button', { name: 'Plans →', exact: true });
+  await expect(add).toBeVisible();
+  await expect(plans).toBeVisible();
+  await expect.poll(async () => {
+    const first = await add.boundingBox();
+    const second = await plans.boundingBox();
+    return !!first && !!second && Math.abs(first.y - second.y) < 1 && Math.abs(first.height - second.height) < 1;
+  }).toBe(true);
+  await add.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Extra operations' })).toBeVisible();
+  await expect(dialog.getByText('5,000 additional operations · ₹999 (sample price).')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await plans.click();
+  await expect(page).toHaveURL(/#\/billing\/plan$/);
+  await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add 5,000 · ₹999', exact: true })).toBeVisible();
+});
+
+test('overview usage cards lift on hover and respect reduced motion', async ({ page }) => {
+  await page.goto('/app/#/overview');
+  await page.mouse.move(1, 1);
+  const cards = page.locator('.overview-side .usage');
+  await expect(cards).toHaveCount(2);
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS('transform', 'none');
+    await card.hover();
+    await expect(card).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, -5)');
+    await page.mouse.move(1, 1);
+    await expect(card).toHaveCSS('transform', 'none');
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await cards.first().hover();
+  await expect(cards.first()).toHaveCSS('transform', 'none');
+});
