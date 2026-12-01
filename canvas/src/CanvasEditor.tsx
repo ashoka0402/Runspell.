@@ -42,7 +42,8 @@ const WorkflowNode = memo(function WorkflowNode({ data, selected }: NodeProps) {
 const InsertEdge = memo(function InsertEdge(props: EdgeProps) {
   const [fallback, x, y] = getSmoothStepPath(props);
   const route=props.data?.route as Point[]|undefined;
-  const path=route?.length && !props.data?.branch ? route.map((point,index)=>`${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ') : fallback;
+  // Actual measured handle coordinates are authoritative after resizing, moving, or adding fields.
+  const path=route?.length && !props.data?.branch && Math.hypot(route[0]!.x-props.sourceX,route[0]!.y-props.sourceY)<2 && Math.hypot(route.at(-1)!.x-props.targetX,route.at(-1)!.y-props.targetY)<2 ? route.map((point,index)=>`${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ') : fallback;
   return <><BaseEdge path={path} markerEnd={props.markerEnd} style={props.style} />{props.data?.runningMotion===true && <path className="run-edge-motion" d={path} fill="none" stroke="#e3fa77" strokeWidth={3} strokeDasharray="5 13" pointerEvents="none" aria-hidden="true"/>}{Boolean(props.data?.branch) && <EdgeLabelRenderer><span className="canvas-branch-label" data-branch={String(props.data?.branch)} style={{transform:`translate(-50%, -50%) translate(${x}px,${y-18}px)`}}>{String(props.data?.branch)}</span></EdgeLabelRenderer>}{Boolean(props.data?.insert) && <EdgeLabelRenderer><button type="button" className="edge-insert nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px,${y}px)` }} aria-label="Insert node on connection" onClick={() => (props.data?.insert as (() => void) | undefined)?.()}>+</button></EdgeLabelRenderer>}</>;
 });
 const nodeTypes = { workflow: WorkflowNode }, edgeTypes = { insert: InsertEdge };
@@ -171,7 +172,9 @@ function Inner(props: Props) {
     if(insert){const inserted=insertOnEdge(workflow,insert,prepared,`edge_${id}`);if(!inserted){props.notify('The connection is no longer available.');setInsert(null);return false;}workflow=inserted;}else workflow.nodes.push(prepared);
     const source=existing&&props.positions[existing.source],target=existing&&props.positions[existing.target];
     const anchor=source&&target?{x:(source.x+target.x)/2,y:(source.y+target.y)/2}:{x:80,y:80};
-    if(!commit({workflow,positions:{...props.positions,[id]:point??freePosition(props.positions,anchor)}}))return false;
+    const position=point??freePosition(props.positions,anchor);
+    if(!commit({workflow,positions:{...props.positions,[id]:position}}))return false;
+    if(!point&&props.workflow.nodes.length)requestAnimationFrame(()=>{void flow.setCenter(position.x+118,position.y+70,{zoom:Math.min(1,flow.getViewport().zoom),duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:180});});
     if(insert){setInsert(null);setRoutes({});}
     setUsage(old => ({...old,[type]:(old[type] ?? 0)+1}));
     setRecent(old => [type, ...old.filter(t => t !== type)].slice(0,5)); if (!props.configureEveryNode || supplied) props.select(id); else props.notify('Node added. Click it to configure.'); return true;
