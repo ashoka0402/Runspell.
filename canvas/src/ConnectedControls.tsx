@@ -76,6 +76,7 @@ export function ConnectedControls(props: Props) {
       return;
     }
     const controller = new AbortController();
+    setEvidence(current=>current.runId===runId?{...current,tracking:'polling'}:current);
     let timer: ReturnType<typeof setTimeout>;
     let failures = 0;
     async function poll() {
@@ -89,6 +90,7 @@ export function ConnectedControls(props: Props) {
         setEvidence(current => ({
           runId: result.id, status: result.status, mode: result.mode,
           versionId: result.version_id, source: result.source, workflowDigest: result.workflowDigest,
+          tracking: terminal.has(result.status) && page.events.length < 500 ? 'complete' : 'polling',
           timeline: [...(current.runId === result.id ? current.timeline : []), ...events].slice(-10000),
         }));
         failures = 0;
@@ -97,12 +99,14 @@ export function ConnectedControls(props: Props) {
         if (terminal.has(result.status)) return;
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (++failures >= 5) {
+        ++failures;
+        setEvidence(current=>current.runId===runId?{...current,tracking:failures>=5?'paused':'retrying'}:current);
+        if (failures >= 5) {
           setMessage(`Run updates stopped: ${(error as Error).message}. Reconnect to inspect the recorded outcome.`);
           return;
         }
       }
-      timer = setTimeout(poll, document.hidden ? 10000 : Math.min(2000 * 2 ** failures, 10000));
+      timer = setTimeout(poll, document.hidden ? 10000 : Math.min(750 * 2 ** failures, 10000));
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
@@ -110,7 +114,7 @@ export function ConnectedControls(props: Props) {
 
   function track(id: string, initialStatus?: string) {
     cursor.current = '0';
-    setEvidence({timeline: [], runId: id, status: initialStatus});
+    setEvidence({timeline: [], runId: id, status: initialStatus,tracking:'polling'});
     setTracked({id, workspace: props.workspace});
     setResume(value => value + 1);
   }
