@@ -166,6 +166,20 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
     catch (error) { setError(message(error)); }
   }
 
+  function applyWorkspacePolicy(policy: CompilePolicy): boolean {
+    const existing = documentRef.current;
+    if (!existing) return false;
+    if (existing.snapshot.workflow.workspaceId !== invoicePolicy.workspaceId && existing.snapshot.workflow.workspaceId !== policy.workspaceId) {
+      setError('This draft belongs to another workspace. Open a new blank scenario or load a saved workflow.');
+      return false;
+    }
+    setPlaying(false);
+    return commit(current => {
+      const workflow = {...current.snapshot.workflow, workspaceId:policy.workspaceId};
+      return {...current, editingPolicy:policy, snapshot:{...current.snapshot, workflow, status:'idle'}, pendingEvents:[], targetWorkflow:null};
+    });
+  }
+
   function validate() {
     if (!document) return;
     try {
@@ -209,14 +223,14 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
       <main className="studio-canvas-panel">
         <div className="studio-canvas-heading"><div><h2>{snapshot.workflow.name || 'Your workflow'}</h2><label className="studio-name-label">Workflow name<input aria-label="Workflow name" value={snapshot.workflow.name} maxLength={100} onChange={event => { const name=event.target.value; if(name.trim()) commit(current => replaceCanvasGraph(current,{...current.snapshot.workflow,name},current.positions)); }} /></label><p>Draft revision {snapshot.revision} · {snapshot.workflow.triggers.map(trigger => trigger.type).join(', ')} trigger kind · draft definition</p></div><span className="studio-draft-tag">Draft only</span></div>
         <div className="studio-flow engineered-flow" data-testid="studio-flow">
-          <CanvasEditor generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={id => { setSelectedId(id); showTool('inspector'); }} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
+          <CanvasEditor configureEveryNode={!!entry.draftKey} generating={playing || snapshot.status !== 'ready'} runEvidence={runEvidence} preview={graphPreview} acceptedUndo={acceptedUndo} workflow={snapshot.workflow} positions={document.positions} selectedId={selectedId} select={id => { setSelectedId(id); showTool('inspector'); }} notify={setNotice} change={graph => { setPlaying(false); return commit(current => replaceCanvasGraph(current, graph.workflow, graph.positions)); }} />
         </div>
         <div className="studio-step-strip" aria-label="Editable workflow steps">{snapshot.workflow.nodes.map((node, index) => <button type="button" key={node.id} className={node.id === selectedId ? 'selected' : ''} onClick={() => { setSelectedId(node.id); showTool('inspector'); }}><small>{index + 1}</small>{node.label}</button>)}</div>
-        <div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete}>View sample result</button><button type="button" disabled title="Use Activate reviewed version in the Connected Prompt Studio execution toolbar">Activate unavailable here</button></div></div>
-        {showSample && <div className="studio-sample" role="status"><h3>Illustrative invoice sample · not executed</h3><p>{invoiceMockEvidence.invoiceId} · sample amount {invoiceMockEvidence.amount.toLocaleString('en-IN')}</p><p>{invoiceMockEvidence.note}</p></div>}
+        <div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete || !document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice')}>View sample result</button><button type="button" onClick={() => showTool('execute')}>Execution settings</button></div></div>
+        {showSample && document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice') && <div className="studio-sample" role="status"><h3>Illustrative invoice sample · not executed</h3><p>{invoiceMockEvidence.invoiceId} · sample amount {invoiceMockEvidence.amount.toLocaleString('en-IN')}</p><p>{invoiceMockEvidence.note}</p></div>}
       </main>
-      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={panels.rightOpen} onToggle={e=>saveEditorPreferences({rightOpen:e.currentTarget.open})}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['ghost','GHOST recorder'],['execute','Execution'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => showTool(key)}>{label}</button>)}</div>
-      <div hidden={!['prompt','ghost','execute'].includes(rightTab)}><LiveStudio tool={rightTab} draftScope={entry.draftKey} onRunEvidence={setLiveEvidence} onPreview={setGraphPreview} current={snapshot.workflow} selectedId={selectedId} onCandidate={importValue} /></div>
+      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={entry.draftKey ? true : panels.rightOpen} onToggle={e=>saveEditorPreferences({rightOpen:e.currentTarget.open})}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['ghost','GHOST recorder'],['execute','Execution'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => showTool(key)}>{label}</button>)}</div>
+      <div hidden={!['prompt','ghost','execute'].includes(rightTab)}><LiveStudio tool={rightTab} draftScope={entry.draftKey} onPolicy={applyWorkspacePolicy} onRunEvidence={setLiveEvidence} onPreview={setGraphPreview} current={snapshot.workflow} selectedId={selectedId} onCandidate={importValue} /></div>
       <div className="studio-prompt-panel" hidden={rightTab !== 'prompt'}>
         <details className="studio-panel studio-offline" open={!entry.draftKey}><summary>Offline invoice example</summary><h2>Start with the outcome</h2>
           <label htmlFor="studio-prompt">What should this workflow do?</label>
