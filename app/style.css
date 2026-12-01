@@ -193,15 +193,16 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
   .overview-side .usage:hover,.overview-side .usage:hover .top span,.overview-side .usage:hover .ticks i.filled{transform:none}
 }
 
-/* Billing preview: the fixed frosted cover leaves the navigation rail usable. */
-.development-cover{position:fixed;inset:0 0 0 100px;z-index:25;display:grid;place-items:center;padding:24px;overflow:auto;background:rgba(233,236,229,.70);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+/* Learn preview: translucent glass preserves the underlying page and sidebar. */
+.development-cover{position:fixed;inset:0 0 0 100px;z-index:25;display:grid;place-items:center;padding:24px;overflow:auto;background:rgba(233,236,229,.26);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 .development-cover[hidden]{display:none}
 .rail.expanded~.development-cover{left:190px}
-.development-message{width:min(100%,430px);padding:32px 24px;text-align:center;border:1px solid var(--line);border-radius:28px;background:var(--card);box-shadow:0 20px 60px rgba(17,20,16,.14);color:var(--ink)}
+.development-message{width:min(100%,430px);padding:32px 24px;text-align:center;border:1px solid rgba(255,255,255,.75);border-radius:28px;background:rgba(247,249,244,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 60px rgba(17,20,16,.18);color:var(--ink)}
 .development-mark{display:grid;place-items:center;width:64px;height:64px;border-radius:22px;background:var(--lime);color:#111;margin:0 auto 18px}
 .development-eyebrow{font-size:11px;letter-spacing:.12em;font-weight:700;color:var(--muted)}
 .development-message h2{font-size:clamp(24px,4vw,36px);line-height:1.15;letter-spacing:-.045em;margin:10px 0}
 .development-message p:last-child{max-width:32ch;margin:0 auto;color:var(--muted);line-height:1.55}
-.darkmode .development-cover{background:rgba(21,25,20,.75)}
+.darkmode .development-cover{background:rgba(21,25,20,.30)}
+.darkmode .development-message{background:rgba(35,42,33,.78);border-color:rgba(220,235,213,.25)}
 @media(max-width:760px){.development-cover{left:70px;padding:12px}.rail.expanded~.development-cover{left:174px}.development-message{padding:24px 12px}}
 @media(max-width:420px){.rail.expanded~.development-cover{left:174px;padding:6px}.development-message{border-radius:16px}.development-message h2{overflow-wrap:anywhere}}
