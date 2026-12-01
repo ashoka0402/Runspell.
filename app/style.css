@@ -174,3 +174,21 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
 .darkmode .preview-notice{border-color:#677146;background:#353d2a;color:#f0f4df}
 .darkmode .preview-notice span{color:#c8cfb5}
 @media(max-width:500px){.preview-notice{align-items:flex-start;flex-direction:column;gap:3px}}
+
+/* Overview: keep forecast actions aligned and give usage cards tactile feedback. */
+.overview-side .forecast-actions{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.overview-side .forecast-actions .whitebtn{justify-content:center;min-height:42px;margin:0;padding:10px 13px;line-height:1.2}
+.overview-side .forecast-actions .whitebtn:first-child{flex:1 1 150px;background:#f8faf5;color:#111;border-color:#d5d9d1}
+.overview-side .forecast-actions .whitebtn:last-child{flex:1 0 auto}
+.overview-side .usage{min-width:0;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease,background-color .55s ease,color .55s ease}
+.overview-side .usage .top span,.overview-side .usage .ticks i{transition:transform .22s ease}
+@media (hover:hover) and (pointer:fine){
+  .overview-side .usage:hover{transform:translateY(-5px);box-shadow:0 15px 30px rgba(20,30,15,.20);border-color:#aebba4}
+  .overview-side .usage.lime:hover{border-color:#98b53f}
+  .overview-side .usage:hover .top span{transform:translate(3px,-3px)}
+  .overview-side .usage:hover .ticks i.filled{transform:scaleY(1.10)}
+}
+@media (prefers-reduced-motion:reduce){
+  .overview-side .usage,.overview-side .usage .top span,.overview-side .usage .ticks i{transition:none}
+  .overview-side .usage:hover,.overview-side .usage:hover .top span,.overview-side .usage:hover .ticks i.filled{transform:none}
+}
