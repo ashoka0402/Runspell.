@@ -206,3 +206,6 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 :host-context(.darkmode) .studio-prototype-note,:host-context(.darkmode) .studio-callout,:host-context(.darkmode) .studio-sample{background:#333e2d;border-color:#56634e;color:#e0ebd7}
 @media(max-width:1000px){.studio-layout{grid-template-columns:minmax(0,1fr) 280px}.studio-badges{display:none}.canvas-library{max-width:155px}.studio-header{flex-wrap:wrap}}
 @media(max-width:780px){.studio-layout{display:flex;flex-direction:column}.studio-canvas-panel,.studio-right-sidebar{width:100%;max-height:none}.studio-main-actions{margin:0}.engineered-flow{height:520px}.canvas-library{max-width:135px}.studio-heading h1{font-size:21px}.studio-header{flex-direction:row;align-items:center}.studio-main-actions button{padding:7px 10px}}
+
+.studio-badges{margin-left:auto}.studio-main-actions{margin-left:0}.studio-header .studio-heading{flex:1}
+@media(max-width:780px){.studio-header .studio-heading{flex-basis:100%}}
