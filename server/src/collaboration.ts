@@ -29,7 +29,8 @@ export function registerCollaboration(app:FastifyInstance,inWorkspace:InWorkspac
     reply.header('Cache-Control','private, no-store');
     return inWorkspace(request,wid,true,async(client,actor)=>{
       // Serialize writes to a room; reads and presence updates use the same transaction.
-      const found=await client.query<Row>('SELECT id,revision,graph FROM runspell.canvas_rooms WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[wid,rid]);
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))',[rid]);
+      const found=await client.query<Row>('SELECT id,revision,graph FROM runspell.canvas_rooms WHERE workspace_id=$1 AND id=$2',[wid,rid]);
       let room=found.rows[0];if(!room)return reply.code(404).send({code:'ROOM_NOT_FOUND'});
       await client.query("DELETE FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND seen_at<now()-interval '30 seconds'",[wid,rid]);
       const peers=await client.query<{count:number}>('SELECT count(*)::int AS count FROM runspell.canvas_presence WHERE workspace_id=$1 AND room_id=$2 AND NOT(user_id=$3 AND session_id=$4)',[wid,rid,actor,body.sessionId]);
