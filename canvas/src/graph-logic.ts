@@ -44,8 +44,12 @@ export function connectionPlan(workflow:Workflow,link:FlowLink):{edge?:Omit<Work
     const field=from.slice(7),input=to.slice(6);
     if(!compatibleOutput(source,field,target,input))return null;
     // Binding data is separate from control flow: never choose a condition branch implicitly.
-    if(guaranteedUpstream(workflow,target.id).some(n=>n.id===source.id))return {binding:{nodeId:source.id,input,field}};
-    return null;
+    const binding={nodeId:source.id,input,field};
+    if(guaranteedUpstream(workflow,target.id).some(n=>n.id===source.id))return {binding};
+    if(source.actionType==='condition.compare'||outgoing.length||reaches(workflow,target.id,source.id))return null;
+    const edge={source:source.id,target:target.id};
+    const next={...workflow,edges:[...workflow.edges,{id:'prospective_edge',...edge}]};
+    return guaranteedUpstream(next,target.id).some(n=>n.id===source.id)?{edge,binding}:null;
   }
   if(to!==''&&to!=='flow-in')return null;
   if(reaches(workflow,target.id,source.id))return null;
