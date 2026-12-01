@@ -54,8 +54,8 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .studio-empty > span { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 7px; font-size: 32px; border-radius: 18px; color: #435825; background: #e3efcf; }
 .studio-empty h3 { font-size: 18px; font-weight: 500; }
 .studio-empty p { max-width: 28ch; font-size: 13px; }
-.studio .react-flow__node { width: 185px; padding: 13px 14px; color: #24311b; background: #fff; border: 1px solid #aebd9c; border-radius: 13px; box-shadow: 0 4px 12px #293c1710; }
-.studio .react-flow__node.selected { border-color: #3f5b24; outline: 2px solid #9dbf62; outline-offset: 3px; }
+.studio .react-flow__node-workflow { width: auto; padding: 0; color: inherit; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.studio .react-flow__node-workflow.selected { outline: none; }
 .studio-node-label { display: block; text-align: left; }
 .studio-node-label strong { display: block; font-size: 13px; font-weight: 500; line-height: 1.45; }
 .studio-node-label small { display: block; margin-top: 5px; font-size: 10px; line-height: 1.3; color: #6d7b61; }
@@ -434,3 +434,59 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .reference-canvas .canvas-insert-banner{background:#384531;color:#e8f1d9}
 .studio .canvas-library button .library-action-icon{flex:none}
 .studio .canvas-library button>span:last-child{min-width:0;text-align:left;overflow-wrap:anywhere}
+
+/* Production canvas palette: neutral surfaces, intentional accents and one measured card. */
+.reference-canvas{--canvas-bg:#121714;--canvas-panel:#1d2520;--canvas-head:#202923;--canvas-control:#2b362e;--canvas-control-hover:#35443a;--canvas-line:#405247;--canvas-text:#edf3ed;--canvas-muted:#b7c6bc;--canvas-accent:#d9f58b;background:var(--canvas-bg)}
+.reference-canvas .studio-header{background:var(--canvas-head);border-bottom:1px solid #35433a}
+.reference-canvas .canvas-library,.reference-canvas .studio-right-sidebar{background:var(--canvas-panel);border:1px solid #344239;border-radius:11px}
+.reference-canvas .canvas-library{width:clamp(176px,17vw,235px)!important}
+.reference-canvas .canvas-library:not([open]){width:36px!important}
+.reference-canvas .canvas-category>summary{background:transparent;color:var(--canvas-muted);border:1px solid transparent;font-weight:500}
+.reference-canvas .canvas-category>summary:hover{background:#2b362e;color:var(--canvas-text)}
+.reference-canvas .canvas-category[data-active=true]>summary{background:#303e2e;color:#d9f58b;border-color:#516846}
+.reference-canvas .canvas-category button{background:#26322a;border-color:#3d4c40;color:var(--canvas-text)}
+.reference-canvas .canvas-category button:hover{background:#35443a}
+.reference-canvas .canvas-surface,.reference-canvas .react-flow{background:var(--canvas-bg)}
+.studio .canvas-engine:focus{outline:none}
+.studio .canvas-engine:focus-visible{outline:1px solid #68825d;outline-offset:-1px}
+.studio .react-flow__node-workflow,.studio .react-flow__node-workflow.selected,.studio .react-flow__node-workflow:focus{padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;width:auto!important;outline:none!important}
+.studio .workflow-node{width:228px;height:96px;min-height:96px;position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:7px;padding:11px 13px;border:1px solid #4b5e50;border-left:1px solid #4b5e50;border-radius:10px;background:#222d26;color:#edf3ed;box-shadow:0 3px 9px #0003;overflow:visible}
+.studio .workflow-node[data-configured=false]{border:1px solid #75664d}
+.studio .workflow-node.selected{outline:2px solid #cfe88b;outline-offset:2px}
+.studio .workflow-node .node-card-heading{gap:9px;min-width:0}
+.studio .workflow-node .node-icon-chip{width:34px;height:34px;border-radius:7px}
+.studio .workflow-node .node-card-heading>div{min-width:0;flex:1}
+.studio .workflow-node .node-card-heading strong{font-size:13px;line-height:1.3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#edf3ed;font-weight:650}
+.studio .workflow-node .node-card-heading small{font-size:10px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b7c6bc;margin:3px 0 0}
+.node-card-footer{display:flex;gap:5px;align-items:center;justify-content:space-between;min-height:23px;padding-top:7px;border-top:1px solid #435148}
+.studio .workflow-node .node-card-footer small{margin:0;font-size:10px;line-height:1.25}
+.studio .workflow-node .node-card-footer .node-configuration-warning{color:#f0ca88;font-weight:600}
+.studio .workflow-node .node-ready-state{color:#b6d9a5}
+.studio .workflow-node .node-data-count{color:#a7b9ad;flex:none}
+.studio .workflow-node .node-run-state{max-width:100%;overflow:hidden;white-space:nowrap;padding:3px 5px}
+.studio .workflow-node:has(.node-run-state) .node-data-count{display:none}
+.studio .workflow-node .react-flow__handle{width:14px!important;height:14px!important;min-width:14px;min-height:14px;border-radius:50%;border:2px solid #a6bfa3;background:#1d2922;z-index:5}
+.studio .workflow-node .react-flow__handle-left{left:-7px}
+.studio .workflow-node .react-flow__handle-right{right:-7px}
+.studio .workflow-node .react-flow__handle::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+.studio .workflow-node .react-flow__handle:hover,.studio .workflow-node .react-flow__handle.valid{background:#d9f58b;border-color:#d9f58b}
+.node-branch-tag{position:absolute;right:10px;font-size:9px;font-weight:650;padding:1px 3px;background:#222d26;pointer-events:none}
+.node-branch-tag.true{top:9px;color:#a4db9b}
+.node-branch-tag.false{bottom:9px;color:#e4b18e}
+.studio .workflow-node:has(.node-branch-tag) .node-card-heading>div{padding-right:30px}
+.studio .workflow-node:has(.node-branch-tag) .node-data-count{visibility:hidden}
+.studio .workflow-node .react-flow__handle[data-handleid="branch:true"]{border-color:#8dc983}
+.studio .workflow-node .react-flow__handle[data-handleid="branch:false"]{border-color:#d5a281}
+.studio .react-flow__edge-path{stroke-width:2.1}
+.studio .react-flow__edge.selected .react-flow__edge-path{stroke:#d9f58b}
+.studio .edge-insert{width:22px;height:22px;background:#26332a;color:#d9f58b;border:1px solid #586c53;box-shadow:0 2px 5px #0004}
+.reference-canvas .studio-step-strip{display:none}
+.reference-canvas .studio-workflow-settings{margin-top:6px;padding:4px 6px}
+.reference-canvas .workspace-connect{background:#26332a;border:1px solid #526858}
+.reference-canvas .prompt-composer textarea{background:#26332a;border:1px solid #405247}
+.reference-canvas .prompt-propose,.reference-canvas .studio-main-actions .studio-accent{background:#d9f58b;color:#162116}
+.reference-canvas .studio-main-actions button{border:1px solid #405247}
+.reference-canvas .studio-side-title{color:#d9f58b}
+.reference-canvas .studio-inspector[hidden],.reference-canvas .studio-prompt-panel[hidden]{display:none!important}
+@media(max-width:850px){.reference-canvas .canvas-library{width:150px!important}}
+@media(max-width:760px){.reference-canvas .canvas-library{width:132px!important}}
