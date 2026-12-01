@@ -1,0 +1,49 @@
+import {z} from 'zod';
+import {actionRegistry,IdentifierSchema,type ActionType} from './registry.js';
+import {WorkflowSchema} from './workflow.js';
+
+export const SharedPointSchema=z.strictObject({x:z.number().finite().min(-10000).max(10000),y:z.number().finite().min(-10000).max(10000)});
+export const SharedGraphSchema=z.strictObject({
+  definition:WorkflowSchema.omit({id:true,workspaceId:true}),
+  positions:z.record(IdentifierSchema,SharedPointSchema),
+});
+export type SharedGraph=z.infer<typeof SharedGraphSchema>;
+export type SharedPoint=z.infer<typeof SharedPointSchema>;
+export const ParticipantSchema=z.strictObject({sessionId:z.uuid(),label:z.string().max(32),cursor:SharedPointSchema.nullable(),selectedId:IdentifierSchema.nullable()});
+export type Participant=z.infer<typeof ParticipantSchema>;
+export const SharedStateSchema=z.strictObject({revision:z.number().int().nonnegative(),graph:SharedGraphSchema.optional(),conflict:z.boolean(),participants:z.array(ParticipantSchema).max(50)});
+export type SharedState=z.infer<typeof SharedStateSchema>;
+
+// PostgreSQL JSONB can reorder object keys. Compare canonical content, not serialization order.
+export function stableContent(value:unknown):string{
+  if(value===null||typeof value!=='object')return JSON.stringify(value)??'null';
+  if(Array.isArray(value))return '['+value.map(stableContent).join(',')+']';
+  const record=value as Record<string,unknown>;
+  return '{'+Object.keys(record).sort().filter(key=>record[key]!==undefined).map(key=>JSON.stringify(key)+':'+stableContent(record[key])).join(',')+'}';
+}
+export function validateSharedGraph(value:unknown,origins:readonly string[],connections:readonly string[]):SharedGraph{
+  const graph=SharedGraphSchema.parse(value),{nodes,edges,triggers}=graph.definition;
+  const ids=new Set(nodes.map(n=>n.id));
+  if(ids.size!==nodes.length||new Set(edges.map(e=>e.id)).size!==edges.length||new Set(triggers.map(t=>t.id)).size!==triggers.length)throw new Error('Duplicate graph identifier');
+  if(Object.keys(graph.positions).length>50||Object.keys(graph.positions).some(id=>!ids.has(id)))throw new Error('Invalid node position');
+  for(const node of nodes){
+    if(!Object.hasOwn(actionRegistry,node.actionType))throw new Error('Unsupported action');
+    const action=actionRegistry[node.actionType as ActionType];
+    if(Object.keys(node.config).length)action.config.parse(node.config);
+    if('url'in node.config&&!origins.includes(new URL(String(node.config.url)).origin))throw new Error('Unapproved origin');
+    if(node.connectionId&&!connections.includes(node.connectionId))throw new Error('Unknown workspace connection');
+  }
+  for(const edge of edges){
+    if(!ids.has(edge.source)||!ids.has(edge.target)||edge.source===edge.target)throw new Error('Invalid edge');
+    const source=nodes.find(n=>n.id===edge.source)!;
+    if((source.actionType==='condition.compare')!==!!edge.branch)throw new Error('Invalid branch');
+  }
+  for(const node of nodes){
+    const outgoing=edges.filter(e=>e.source===node.id);
+    if(outgoing.length>(node.actionType==='condition.compare'?2:1)||new Set(outgoing.map(e=>e.branch)).size!==outgoing.length)throw new Error('Duplicate output');
+  }
+  const active=new Set<string>(),visited=new Set<string>();
+  function visit(id:string){if(active.has(id))throw new Error('Cycle');if(visited.has(id))return;active.add(id);for(const edge of edges.filter(e=>e.source===id))visit(edge.target);active.delete(id);visited.add(id);}
+  for(const node of nodes)visit(node.id);
+  return graph;
+}
