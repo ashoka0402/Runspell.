@@ -68,6 +68,8 @@ Potential use cases include invoice collection, internal reporting, operational 
 
 ## Example workflow
 
+Start with the [first manual workflow guide](docs/FIRST_WORKFLOW.md) to validate a one-node draft and, with configured development credentials, run it. For the three mandatory scenarios, see [MVP example walkthroughs](docs/MVP_EXAMPLE_WALKTHROUGHS.md).
+
 Consider a finance team that needs to collect an invoice from an authorized portal, check its amount, request approval above a threshold, then download and send the result to an internal system.
 
 The invoice fixture models this class of workflow. A conceptual flow looks like:
@@ -344,6 +346,8 @@ Each invocation processes one pending mock run. Inspect its receipt through the 
 
 ### 7. Check the development runtime
 
+Follow the [step-by-step first workflow guide](docs/FIRST_WORKFLOW.md) for the exact editor labels, canonical JSON, activation and receipt checks.
+
 For the first live test, use a manual workflow with one `output.return` action. It runs through the same engine as external actions and needs no Gemini or Steel credentials. After enrolling your Clerk development user, add the matching Trigger.dev development project and key, and a 32-byte base64 credential key to the private `.env`. Confirm the free allowance and network controls before enabling the live flags. Run the preflight before starting the API or worker.
 
 ```powershell
@@ -519,13 +523,17 @@ Production readiness requires the checks in the [Codex plan](IMPLEMENTATION_PLAN
 | --- | --- |
 | Blank page or broken JavaScript | Serve the project using `scripts/preview.py`, not `file://`. |
 | M0 lab or Studio fails to load | Run `npm ci` and `npm run build` from the root; reload the page. |
-| Preview port is occupied | Pass another port to `scripts/preview.py`. The default Clerk local flow expects its configured origins, so retain port 8000 when using it unless you adjust the configuration. |
-| Local API fails to start | Run `npm run db:local`, check the environment file and identity configuration, and ensure port 8002 is free. |
+| Preview port is occupied or the wrong page loads | Check `http://localhost:8000/` in a browser and inspect the preview terminal. On Windows, `Get-NetTCPConnection -LocalPort 8000,8002 -ErrorAction SilentlyContinue` shows listeners. Keep port 8000 for Clerk unless its configured origins are adjusted; do not terminate an unknown process. |
+| Local API fails to start or connected editor cannot reach it | Check the API terminal and port 8002 listener separately from preview port 8000. `npm run check:local -- --live` checks configuration names/formats, not database or provider connectivity. Follow [Backend setup](#backend-setup) if the local database or identity is missing. |
 | Database checks fail | Ensure PostgreSQL binaries are on PATH and run as a non-root user. |
-| Clerk sign-in works but no workspace appears | Verify the development user subject and rerun explicit enrollment. |
+| `No enrolled workspace. Follow local identity enrollment instructions.` | Confirm that the signed-in Clerk development user matches the locally configured `RUNSPELL_CLERK_SUBJECT` and instance. Check the notice and the authenticated workspace list first. If enrollment is missing, follow [Configure Clerk development identity](#3-configure-clerk-development-identity) and explicitly enroll with `npm run db:local -- --enroll-clerk`. Never share the subject or token in an issue. |
+| `LIVE_ACCEPTANCE_GATE_BLOCKED` | Run `npm run check:local -- --live`; review reported setting names. Activation requires live enablement, a valid credential key and dispatch configuration; trigger endpoints have additional prerequisites. Verify free allowance, paid-overage protections and network policy before enabling flags. Do not bypass gates. A passing preflight is not proof of connectivity. |
+| Live run remains `accepted` | Keep the existing run ID. Check whether `runspell-workflow` registered in the Trigger.dev development worker terminal and inspect API/worker dispatch errors. Confirm the matching development project and key privately. Use **Reconnect run state** or **Open recorded run** before attempting another run. Do not confuse admission with completion or use the mock dispatcher for a live run. |
 | Gemini smoke test fails | Check the opt-in flag, API key, model availability and provider quota. |
 | Run remains pending | Ensure the mock worker database URL is configured and invoke `npm run dispatch:mock`. |
 | Receipt is not accepted | Use a JSON receipt from the authorized receipt endpoint, not an arbitrary dashboard export. |
+
+These checks are derived from current source and setup instructions; they are not newly reproduced failures. Report the first divergent step using the [testing feedback guide](docs/TESTING_FEEDBACK.md).
 
 ## Contributing
 
