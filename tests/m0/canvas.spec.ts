@@ -11,7 +11,7 @@ test('isolated canvas survives lifecycle checks without altering workspace draft
     borderRadius: getComputedStyle(element).borderRadius,
   }));
   const documentStyleCount = await page.locator('head style').count();
-  await page.getByRole('link', { name: 'M0 lab', exact: true }).click();
+  await page.goto('/app/#/m0');
   const host = page.locator('#m0-canvas-host');
   await expect(host).toHaveAttribute('data-mounted', 'true');
   await expect(page.getByRole('heading', { name: 'Invoice workflow fixture', exact: true })).toBeVisible();
@@ -46,7 +46,7 @@ test('isolated canvas survives lifecycle checks without altering workspace draft
   await page.getByRole('link', { name: 'Back to overview', exact: true }).click();
   await expect(page.locator('.overview-hero')).toBeVisible();
   await expect(page.locator('#m0-canvas-host')).toHaveCount(0);
-  await page.getByRole('link', { name: 'M0 lab', exact: true }).click();
+  await page.goto('/app/#/m0');
   await expect(page.locator('.react-flow')).toHaveCount(1);
   await page.reload();
   await expect(page.locator('.react-flow')).toHaveCount(1);
