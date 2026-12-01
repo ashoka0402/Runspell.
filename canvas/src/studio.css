@@ -296,3 +296,61 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 .reference-canvas .react-flow__controls-button{background:var(--canvas-panel);color:var(--canvas-text);fill:var(--canvas-text);border-color:var(--canvas-line)}
 @media(max-width:1000px){.reference-canvas .studio-layout{grid-template-columns:minmax(0,1fr) 260px;gap:9px}.reference-canvas .canvas-library{width:clamp(160px,22vw,210px)!important}.reference-canvas .canvas-engine{gap:8px}.reference-canvas .studio-main-actions button{min-width:78px;padding:10px 13px}.reference-canvas .studio-right-sidebar{padding:12px}}
 @media(max-width:760px){.reference-canvas .studio-layout{display:flex;flex-direction:column}.reference-canvas .studio-header{padding:12px;flex-wrap:wrap}.reference-canvas .studio-heading{flex-basis:100%}.reference-canvas .studio-main-actions{margin:0;gap:7px}.reference-canvas .studio-flow{height:490px}.reference-canvas .canvas-library{width:132px!important;padding:7px}.reference-canvas .canvas-library>summary{font-size:15px}.reference-canvas .canvas-category>summary{font-size:11px;padding:7px}.reference-canvas .studio-right-sidebar{min-height:0;max-height:none}.reference-canvas .studio-canvas-panel{min-width:0;width:100%}}
+
+/* Viewport-first editor: only the library, inspector and open recorder scroll. */
+.reference-canvas{height:100dvh;min-height:0;border:0;border-radius:0;padding:0 12px 10px;display:flex;flex-direction:column;font-size:13px;line-height:1.45}
+.reference-canvas .studio-header{min-height:58px;flex:none;margin:0 -12px 10px;padding:10px 18px;border-radius:0;gap:10px}
+.reference-canvas .studio-heading h1{font-size:clamp(19px,1.65vw,26px);line-height:1.2}
+.reference-canvas .studio-main-actions{gap:8px}
+.reference-canvas .studio-main-actions button{min-width:82px;padding:9px 15px;font-size:13px;border-radius:10px}
+.reference-canvas .studio-layout{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(250px,24vw,340px);grid-template-rows:minmax(0,1fr) auto;align-items:stretch;gap:10px}
+.reference-canvas .studio-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
+.reference-canvas .studio-flow{flex:1;height:auto;min-height:0;overflow:hidden}
+.reference-canvas .canvas-engine{height:100%;min-height:0;gap:10px}
+.reference-canvas .canvas-library{width:clamp(180px,19vw,250px)!important;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#59664e transparent;padding:10px}
+.reference-canvas .canvas-library:not([open]){width:36px!important;min-width:36px}
+.reference-canvas .canvas-library>summary{font-size:17px;margin:0 0 8px}
+.reference-canvas .canvas-category{margin:0 0 6px}
+.reference-canvas .canvas-category>summary{font-size:13px;min-height:34px;padding:7px 10px;border-radius:7px}
+.reference-canvas .canvas-category button{font-size:12px;line-height:1.35;padding:7px 8px}
+.reference-canvas .canvas-category button small{font-size:10px}
+.reference-canvas .canvas-workspace,.reference-canvas .canvas-surface{min-height:0}
+.reference-canvas .canvas-empty strong{font-size:17px}
+.reference-canvas .canvas-empty p{font-size:12px}
+.reference-canvas .studio-right-sidebar{min-height:0;max-height:none;height:100%;padding:13px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#59664e transparent}
+.reference-canvas .studio-side-title{font-size:19px}
+.reference-canvas .studio-right-sidebar [role=tab]{font-size:12px}
+.reference-canvas .studio-right-sidebar .studio-panel h2{font-size:16px}
+.reference-canvas .studio-inspector,.reference-canvas .studio-prompt-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.reference-canvas .workspace-connect,.reference-canvas .prompt-propose{min-height:39px;font-size:13px;border-radius:9px}
+.reference-canvas .prompt-composer{margin:14px 0 10px}
+.reference-canvas .prompt-composer textarea{min-height:120px;height:clamp(120px,22vh,210px);font-size:13px;padding:11px}
+.reference-canvas .studio-step-strip{flex:none;flex-wrap:nowrap;overflow-x:auto;padding:5px 2px;border:0;gap:5px;scrollbar-width:thin}
+.reference-canvas .studio-step-strip button{flex:none;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.reference-canvas .studio-step-strip button.selected{background:var(--canvas-accent);color:#111410}
+.reference-canvas .studio-step-strip small{color:#25301f;flex:none}
+.reference-canvas .studio-workflow-settings{flex:none;margin:4px 0 0;max-height:28vh;overflow:auto}
+.reference-canvas .studio-execution-drawer{min-height:0;max-height:32vh;overflow:auto;resize:none;border:1px solid var(--canvas-line);border-radius:9px;padding:4px 8px}
+.reference-canvas .studio-execution-drawer[data-open=false]{height:auto!important}
+.reference-canvas .studio-execution-drawer>button{font-size:12px;padding:5px 9px}
+.reference-canvas .studio-alert,.reference-canvas .studio-notice,.reference-canvas .studio-prototype-note{flex:none;margin:0 0 7px;padding:7px 10px;max-height:15vh;overflow:auto;font-size:12px}
+.reference-canvas .studio-alert{background:#422d2a;color:#ffd9c9;border-color:#a46958}
+.reference-canvas .studio-alert .studio-text-button{color:#ffd9c9}
+.reference-canvas .studio-notice{background:#34442c;color:#d8ecc5}
+.reference-canvas .react-flow__controls{box-shadow:0 3px 12px #0004;border:1px solid #59664e;border-radius:7px;overflow:hidden}
+.reference-canvas .react-flow__controls-button{width:28px;height:28px;padding:6px;background:#333e30!important;color:#f4f6f1!important;border-bottom:1px solid #59664e!important;display:flex;align-items:center;justify-content:center}
+.reference-canvas .react-flow__controls-button svg{width:14px;height:14px;max-width:14px;max-height:14px;fill:#f4f6f1!important;color:#f4f6f1!important}
+.reference-canvas .react-flow__controls-button:hover:not(:disabled){background:#46533f!important}
+.reference-canvas .react-flow__controls-button:disabled svg{opacity:.45}
+.reference-canvas .workflow-node{font-size:13px;padding:11px}
+.reference-canvas .workflow-node .node-configuration-warning{color:#ffd18b;font-size:11px;font-weight:600}
+.reference-canvas .workflow-node[data-configured=false]{border-style:dashed;border-color:#bd955d}
+.reference-canvas .node-field-editor h3{font-size:13px;margin:13px 0 4px;color:var(--canvas-text)}
+.reference-canvas .node-field-editor label,.reference-canvas .studio-inspector label{margin:9px 0 5px;font-size:12px}
+.reference-canvas .node-field-editor input,.reference-canvas .node-field-editor select,.reference-canvas .studio-inspector input{font-size:13px;padding:8px 9px}
+.reference-canvas .node-binding{padding:8px 0;border-bottom:1px solid #475340}
+.reference-canvas .node-advanced{margin-top:10px}
+.reference-canvas .node-advanced summary{font-size:12px;cursor:pointer;color:var(--canvas-muted)}
+.reference-canvas .node-save{width:100%;margin-top:12px;background:var(--canvas-accent);color:#111410}
+@media(max-width:850px){.reference-canvas .studio-layout{grid-template-columns:minmax(0,1fr) 245px}.reference-canvas .canvas-library{width:155px!important}.reference-canvas .canvas-category>summary{font-size:12px}}
+@media(max-width:760px){.reference-canvas{height:auto;min-height:100dvh;overflow:visible}.reference-canvas .studio-layout{display:flex;flex-direction:column}.reference-canvas .studio-header{flex-wrap:wrap;padding:10px 12px}.reference-canvas .studio-heading{flex-basis:100%}.reference-canvas .studio-main-actions{margin:0}.reference-canvas .studio-flow{height:480px;flex:none}.reference-canvas .canvas-library{width:132px!important}.reference-canvas .studio-right-sidebar{height:auto;max-height:none}.reference-canvas .studio-execution-drawer{max-height:50vh}.reference-canvas .studio-main-actions button{min-width:76px;padding:8px 12px}}
