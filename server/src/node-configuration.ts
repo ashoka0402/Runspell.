@@ -13,6 +13,7 @@ export function configurationInput(workflow: Workflow, node: WorkflowNode, promp
   const action = actionRegistry[node.actionType as ActionType];
   // Do not send saved configuration values, literal input values, connection IDs, or run data.
   return {
+    task:'node_configuration',
     prompt: [
       'Configure ONLY the selected existing node. Return a candidate definition containing exactly one node with its original ID, label, action type and version. Do not add edges, triggers beyond a manual trigger, credentials, or other actions. This is a partial local configuration suggestion, not a complete executable workflow; conditional branches are configured separately. Include required parameters and input bindings. Missing or ambiguous selectors, URLs, or values require clarification; do not invent them. Preserve existing output bindings by omitting their keys if unchanged. No new output references: users can map them manually. User request:',
       prompt,
