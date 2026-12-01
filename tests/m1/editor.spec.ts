@@ -5,6 +5,7 @@ import { invoiceWorkflow } from '../../fixtures/m0/invoice';
 
 test('manual node editing, history, and explicit layout preserve graph identity',async({page})=>{
  await page.goto('/app/#/studio');
+ await page.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
  await page.getByRole('button',{name:'browser.navigate',exact:true}).click();
  await expect(page.locator('.studio-step-strip button')).toHaveCount(1);
  await page.locator('.canvas-engine').focus();
@@ -12,6 +13,7 @@ test('manual node editing, history, and explicit layout preserve graph identity'
  await expect(page.locator('.studio-step-strip button')).toHaveCount(2);
  const copied=await page.evaluate(()=>JSON.parse(localStorage.getItem('relay.studio.v1')!).snapshot.workflow.nodes.map((node:{id:string})=>node.id));
  expect(new Set(copied).size).toBe(2);
+ await page.locator('.canvas-toolbar-menu > summary').click();
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(page.locator('.studio-step-strip button')).toHaveCount(1);
  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('relay.studio.v1')!));
