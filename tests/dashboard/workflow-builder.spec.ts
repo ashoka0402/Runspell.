@@ -1,234 +1,95 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { StudioDocument } from '../../studio/model';
 
 async function openBlankScenario(page: Page) {
   await page.goto('/app/#/overview');
   await page.getByRole('button', { name: 'New scenario', exact: true }).click();
   await page.getByRole('button', { name: 'Blank scenario', exact: true }).click();
-  return page.locator('#builder');
+  await expect(page).toHaveURL(/#\/canvas\/draft-[0-9a-f-]+$/);
+  await expect(page.getByRole('heading', { name: 'Runspell Canvas', exact: true })).toBeVisible();
+  return page.locator('#studio-host');
 }
 
-async function reopenSavedScenario(page: Page) {
-  await page.reload();
-  await page.getByRole('button', { name: 'New scenario', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume saved draft' }).click();
+async function saved(page: Page): Promise<StudioDocument> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('relay.studio.v1.' + location.hash.split('/').at(-1))!));
 }
 
-test('the three persistent trigger options can independently start the same workflow', async ({ page }) => {
-  const builder = await openBlankScenario(page);
-  const options = builder.locator('.workflow-panel');
-  const choices = options.locator('[data-kind="trigger"]');
-  const nodes = builder.locator('[data-workflow-move]');
-  const preview = builder.getByRole('button', { name: 'Preview run' });
-  await expect(preview).toBeDisabled();
-  await builder.getByRole('button', { name: /Add trigger/ }).click();
-  await expect(choices).toHaveCount(3);
-  await expect(choices).toContainText(['Storefront', 'Schedule', 'Webhook']);
+async function addNode(page: Page, action: string, config: unknown, inputs: unknown) {
+  await page.locator('.canvas-library').getByRole('button', {name: new RegExp(action.replace('.', '\\.'))}).click();
+  const dialog = page.getByRole('dialog', { name: 'Configure new action' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('New node configuration JSON').fill(JSON.stringify(config));
+  await dialog.getByLabel('New node input bindings JSON').fill(JSON.stringify(inputs));
+  await dialog.getByRole('button', {name: 'Add configured draft node'}).click();
+  await expect(dialog).toBeHidden();
+}
 
-  const webhook = choices.filter({ hasText: 'Webhook' });
-  const schedule = choices.filter({ hasText: 'Schedule' });
-  await webhook.click();
-  await schedule.click();
-  await expect(webhook).toHaveAttribute('aria-pressed', 'true');
-  await expect(schedule).toHaveAttribute('aria-pressed', 'true');
-  await expect(nodes).toHaveCount(2);
-  await expect(builder.locator('.workflow-edge')).toHaveCount(0);
-  await schedule.click();
-  await expect(schedule).toHaveAttribute('aria-pressed', 'false');
-  await expect(nodes).toHaveCount(1);
-  await schedule.click();
-
-  await options.locator('[data-app="Helpdesk"]').click();
-  await expect(nodes).toHaveCount(3);
-  const links = builder.locator('.workflow-edge');
-  await expect(links).toHaveCount(2);
-  await expect(links.nth(0)).toHaveAttribute('data-from', '0');
-  await expect(links.nth(1)).toHaveAttribute('data-from', '1');
-  for (const index of [0, 1]) await expect(links.nth(index)).toHaveAttribute('data-to', '2');
-
-  await builder.getByRole('button', { name: 'Save draft' }).click();
-  await reopenSavedScenario(page);
-  await expect(webhook).toHaveAttribute('aria-pressed', 'true');
-  await expect(schedule).toHaveAttribute('aria-pressed', 'true');
-  await preview.click();
-  await expect(builder.getByText('Choose a trigger to preview', { exact: true })).toBeVisible();
-  await builder.getByRole('button', { name: 'Schedule', exact: true }).click();
-  const runSteps = builder.locator('.workflow-run-list li');
-  await expect(runSteps).toHaveCount(2);
-  await expect(runSteps).toContainText(['Schedule', 'Helpdesk']);
-  await expect(choices).toHaveCount(3);
-});
-
-test('blank workflows show modules and support moving, saving and deleting nodes', async ({ page }) => {
-  const builder = await openBlankScenario(page);
-  const modules = builder.locator('.workflow-choices');
-  const nodes = builder.locator('.workflow-node[data-workflow-move]');
-  await expect(builder.getByRole('heading', { name: 'Available modules' })).toBeVisible();
-  await expect(modules.locator('[data-app="Webhook"]')).toBeVisible();
-  await expect(modules.locator('[data-app="Helpdesk"]')).toBeVisible();
-  await expect(nodes).toHaveCount(0);
-
-  await modules.locator('[data-app="Webhook"]').click();
-  await modules.locator('[data-app="Helpdesk"]').click();
-  await expect(nodes).toHaveCount(2);
-  await builder.getByRole('button', { name: 'Zoom in' }).click();
-  await builder.getByRole('button', { name: 'Preview run' }).click();
-  await expect(builder.getByText(/Simulation complete/)).toBeVisible();
-  const action = nodes.filter({ hasText: 'Helpdesk' });
-  await action.scrollIntoViewIfNeeded();
-  const before = (await action.boundingBox())!;
-  const x = before.x + before.width / 2;
-  const y = before.y + before.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x - 42, y + 82, { steps: 8 });
-  await page.mouse.up();
-  const after = (await action.boundingBox())!;
-  expect(after.x).toBeLessThan(before.x - 30);
-  expect(after.y).toBeGreaterThan(before.y + 50);
-  const layoutY = await action.evaluate(node => node.style.getPropertyValue('--node-y'));
-  expect(parseFloat(layoutY)).toBeGreaterThan(50);
-
-  await builder.getByRole('button', { name: 'Save draft' }).click();
-  await expect(builder.getByText('Draft saved in this browser')).toBeVisible();
-  await reopenSavedScenario(page);
-  await expect(nodes).toHaveCount(2);
-  await expect.poll(() => action.evaluate(node => node.style.getPropertyValue('--node-y'))).toBe(layoutY);
-
-  await action.click();
-  await builder.getByRole('button', { name: 'Delete node' }).click();
-  await expect(nodes).toHaveCount(1);
-  await expect(nodes.first()).toContainText('Webhook');
-  await builder.getByRole('button', { name: 'Undo step change' }).click();
-  await expect(nodes).toHaveCount(2);
-  await expect(action).toBeVisible();
-
-  await nodes.first().click();
-  await builder.getByRole('button', { name: 'Delete node' }).click();
-  await expect(nodes).toHaveCount(1);
-  await expect(action).toBeVisible();
-  await expect(builder.getByRole('button', { name: 'Preview run' })).toBeDisabled();
-});
-
-test('directional connections follow moved nodes and reconnect when a configured node is deleted', async ({ page }) => {
-  const builder = await openBlankScenario(page);
-  const modules = builder.locator('.workflow-choices');
-  const nodes = builder.locator('[data-workflow-move]');
-  const links = builder.locator('.workflow-edge');
-  await modules.locator('[data-app="Webhook"]').click();
-  await modules.locator('[data-app="Helpdesk"]').click();
-  await modules.locator('[data-app="Mail"]').click();
-
-  const incoming = builder.locator('.workflow-edge[data-from="0"][data-to="1"]');
-  const outgoing = builder.locator('.workflow-edge[data-from="1"][data-to="2"]');
-  await expect(links).toHaveCount(2);
-  await expect(incoming).toHaveAttribute('marker-end', 'url(#workflow-arrow)');
-  await expect(outgoing).toHaveAttribute('marker-end', 'url(#workflow-arrow)');
-  await expect(incoming).toHaveAttribute('d', /^M.+C/);
-  expect(await incoming.evaluate(element => {
-    const path = element as SVGPathElement;
-    return path.getPointAtLength(0).x < path.getPointAtLength(path.getTotalLength()).x;
-  })).toBe(true);
-  const pulse = builder.locator('.workflow-edge-pulse').first();
-  await expect(pulse).toHaveAttribute('pathLength', '100');
-  await expect(pulse).toHaveAttribute('d', (await links.first().getAttribute('d'))!);
-  await expect(pulse).not.toHaveCSS('animation-name', 'none');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(pulse).toHaveCSS('animation-name', 'none');
-
-  const initialIncoming = await incoming.getAttribute('d');
-  const initialOutgoing = await outgoing.getAttribute('d');
-  const helpdesk = nodes.filter({ hasText: 'Helpdesk' });
-  await helpdesk.scrollIntoViewIfNeeded();
-  const bounds = (await helpdesk.boundingBox())!;
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 24, y + 96, { steps: 8 });
-  await page.mouse.up();
-  await expect(incoming).not.toHaveAttribute('d', initialIncoming!);
-  await expect(outgoing).not.toHaveAttribute('d', initialOutgoing!);
-
-  await helpdesk.click();
-  const settings = builder.getByRole('region', { name: 'Module settings' });
-  await settings.getByLabel('Ticket title').fill('Review the new request');
-  await settings.getByLabel('Priority').selectOption({ label: 'High' });
-  await settings.getByRole('button', { name: 'Done' }).click();
-  await builder.getByRole('button', { name: 'Save draft' }).click();
-  await reopenSavedScenario(page);
-  await helpdesk.click();
-  await expect(settings.getByLabel('Ticket title')).toHaveValue('Review the new request');
-  await expect(settings.getByLabel('Priority').locator('option:checked')).toHaveText('High');
-  await settings.getByRole('button', { name: 'Delete node' }).click();
-  await expect(nodes).toContainText(['Webhook', 'Mail']);
-  await expect(links).toHaveCount(1);
-  await expect(incoming).toHaveAttribute('marker-end', 'url(#workflow-arrow)');
-  await expect(outgoing).toHaveCount(0);
-});
-
-test('left-side chat builds in the canvas, retains history and confirms replacement', async ({ page }) => {
-  const builder = await openBlankScenario(page);
-  const nodes = builder.locator('.workflow-node[data-workflow-move]');
-  const prompt = builder.locator('#workflow-prompt');
-  const chat = builder.locator('.workflow-chat-history');
-  const generate = builder.getByRole('button', { name: 'Generate draft' });
-  await expect(chat).toBeVisible();
-  const threadBounds = (await chat.boundingBox())!;
-  const composerBounds = (await builder.locator('.workflow-chat-composer').boundingBox())!;
-  const boardBounds = (await builder.locator('.workflow-board').boundingBox())!;
-  const promptBounds = (await builder.locator('.workflow-prompt').boundingBox())!;
-  const optionsBounds = (await builder.locator('.workflow-panel').boundingBox())!;
-  expect(promptBounds.width).toBe(optionsBounds.width);
-  expect(boardBounds.width).toBeGreaterThan((promptBounds.width + boardBounds.width + optionsBounds.width) * 0.65);
-  expect(promptBounds.x + promptBounds.width).toBeLessThanOrEqual(boardBounds.x + 1);
-  expect(boardBounds.x + boardBounds.width).toBeLessThanOrEqual(optionsBounds.x + 1);
-  expect(composerBounds.y).toBeGreaterThanOrEqual(threadBounds.y + threadBounds.height - 1);
-  const firstRequest = 'When a webhook arrives or a new order is placed, create a Helpdesk ticket.';
-  await prompt.fill(firstRequest);
-  await generate.click();
-  await expect(nodes).toHaveCount(3);
-  await expect(nodes).toContainText(['Webhook', 'Storefront', 'Helpdesk']);
-  await expect(chat).toContainText(firstRequest);
-  await expect(chat.locator('[data-speaker="assistant"]')).toHaveCount(1);
-
-  const secondRequest = 'Every morning, add a row in Sheets, then send an email.';
-  await prompt.fill(secondRequest);
-  await generate.click();
-  await expect(nodes.nth(2)).toContainText('Helpdesk');
-  await builder.getByRole('button', { name: 'Keep current workflow' }).click();
-  await expect(nodes.nth(2)).toContainText('Helpdesk');
-  await prompt.fill(secondRequest);
-  await generate.click();
-  await builder.getByRole('button', { name: 'Replace workflow' }).click();
-  await expect(nodes).toHaveCount(3);
-  await expect(nodes.nth(0)).toContainText('Schedule');
-  await expect(nodes.nth(1)).toContainText('Sheets');
-  await expect(nodes.nth(2)).toContainText('Mail');
-  await builder.getByRole('button', { name: 'Save draft' }).click();
-  await expect(builder.getByText('Draft saved in this browser')).toBeVisible();
-  await reopenSavedScenario(page);
-  await expect(chat).toContainText(firstRequest);
-  await expect(chat).toContainText(secondRequest);
-  await expect(nodes).toContainText(['Schedule', 'Sheets', 'Mail']);
-  await builder.getByRole('button', { name: 'New chat' }).click();
-  await expect(chat.locator('[data-speaker="user"]')).toHaveCount(0);
-  await expect(nodes).toContainText(['Schedule', 'Sheets', 'Mail']);
-});
-
-test('templates open different populated workflows in the editor', async ({ page }) => {
-  await page.goto('/app/#/scenarios/templates');
-  const builder = page.locator('#builder');
-  const nodes = builder.locator('.workflow-node[data-workflow-move]');
-  for (const [name, expectedSteps, openControl] of [
-    ['New order → packing slip', ['Storefront', 'Cloud files'], 'New order → packing slip'],
-    ['Low stock → reorder', ['Schedule', 'Sheets', 'Filter', 'Mail'], 'Use template'],
-  ] as const) {
-    const card = page.locator('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
-    await card.getByRole('button', { name: openControl, exact: true }).click();
-    await expect(builder.getByRole('textbox', { name: 'Scenario name' })).toHaveValue(name);
-    await expect(nodes).toHaveCount(expectedSteps.length);
-    for (const [index, step] of expectedSteps.entries()) await expect(nodes.nth(index)).toContainText(step);
-    await builder.getByRole('button', { name: 'Back', exact: false }).click();
-    await expect(builder).toBeHidden();
+test('blank scenario opens the unified three-panel React Flow canvas with real categories and controls', async ({ page }) => {
+  const host = await openBlankScenario(page);
+  await expect(page.locator('#builder')).toHaveCount(0);
+  await expect(host.locator('.react-flow')).toHaveCount(1);
+  await expect(host.locator('.react-flow__node')).toHaveCount(0);
+  for (const category of ['Triggers','Browser Automation','API Actions','AI Processing','Logic','Human Approvals','Integrations','Outputs']) {
+    await expect(host.locator('.canvas-library summary').filter({hasText: category})).toBeVisible();
   }
+  const library = (await host.locator('.canvas-library').boundingBox())!;
+  const canvas = (await host.locator('.canvas-surface').boundingBox())!;
+  const prompt = (await host.locator('.studio-right-sidebar').boundingBox())!;
+  expect(library.x + library.width).toBeLessThanOrEqual(canvas.x + 1);
+  expect(canvas.x + canvas.width).toBeLessThanOrEqual(prompt.x + 1);
+  await expect(host.getByRole('heading', { name: 'Prompt Studio', exact: true })).toBeVisible();
+  await expect(host.getByLabel('Message', {exact:true})).toBeVisible();
+  await host.getByRole('button', { name: 'GHOST', exact: true }).click();
+  await expect(host.getByRole('region', { name: 'GHOST browser recorder' })).toBeVisible();
+  await expect(host.getByRole('button', { name: 'Start consented recording' })).toBeDisabled();
+  await host.getByRole('button', {name:'Run',exact:true}).click();
+  const controls = host.getByRole('region', {name:'Authorized execution controls'});
+  await expect(controls).toBeVisible();
+  await expect(controls.getByRole('button', {name:'Start manual run'})).toBeDisabled();
+  await host.getByRole('button', {name:'Validate',exact:true}).click();
+  await expect(host.getByRole('alert').filter({hasText:'Definition is not ready'})).toBeVisible();
+});
+
+test('trigger changes, configured browser nodes, input mappings and undo persist in the same canvas', async ({ page }) => {
+  const host = await openBlankScenario(page);
+  await host.locator('.canvas-library').getByRole('button',{name:'Webhook',exact:true}).click();
+  await host.locator('.canvas-library').getByRole('button',{name:'Schedule',exact:true}).click();
+  await host.locator('.canvas-library').getByRole('button',{name:'Manual',exact:true}).click();
+  expect((await saved(page)).snapshot.workflow.triggers.map(t=>t.type)).toEqual(['webhook','schedule']);
+  await addNode(page,'browser.navigate',{url:'https://portal.example/invoice/known'},{});
+  await addNode(page,'browser.fill',{selector:'#search'},{value:{kind:'trigger',field:'search'}});
+  await expect(host.locator('.react-flow__node')).toHaveCount(2);
+  const first = await saved(page);
+  expect(first.snapshot.workflow.nodes.map(n=>n.actionType)).toEqual(['browser.navigate','browser.fill']);
+  expect(first.snapshot.workflow.nodes[1]?.inputs.value).toEqual({kind:'trigger',field:'search'});
+  await host.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(host.locator('.react-flow__node')).toHaveCount(1);
+  await host.getByRole('button',{name:'Redo',exact:true}).click();
+  await expect(host.locator('.react-flow__node')).toHaveCount(2);
+  await page.reload();
+  await expect(host.locator('.react-flow__node')).toHaveCount(2);
+  expect((await saved(page)).snapshot.workflow.nodes).toEqual(first.snapshot.workflow.nodes);
+  await host.getByRole('button',{name:'Validate',exact:true}).click();
+  await expect(host.getByRole('alert').filter({hasText:'Definition is not ready'})).toBeVisible(); // disconnected graph cannot run
+});
+
+test('separate blank scenarios do not overwrite earlier canvases and legacy data is retained', async ({ page }) => {
+  const legacy = JSON.stringify({blank:{name:'Previous prototype',steps:[{app:'Storefront'}]}});
+  await page.addInitScript(value=>{if(!localStorage.getItem('brisko.workflow.drafts'))localStorage.setItem('brisko.workflow.drafts',value)},legacy);
+  const host = await openBlankScenario(page);
+  await host.getByRole('textbox',{name:'Workflow name',exact:true}).fill('First workflow');
+  await addNode(page,'output.return',{}, {data:{kind:'literal',value:{ok:true}}});
+  const firstUrl = page.url();
+  const first = await saved(page);
+  await host.getByRole('link',{name:/Back/}).click();
+  await expect(page.getByRole('heading',{name:'Scenarios',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'New scenario',exact:true}).first().click();
+  await page.getByRole('button',{name:'Blank scenario',exact:true}).click();
+  await expect(page).not.toHaveURL(firstUrl);
+  await expect(host.locator('.react-flow__node')).toHaveCount(0);
+  await page.goto(firstUrl);
+  await expect(host.getByRole('heading',{name:'First workflow',exact:true})).toBeVisible();
+  await expect(host.locator('.react-flow__node')).toHaveCount(1);
+  expect((await saved(page)).snapshot.workflow).toEqual(first.snapshot.workflow);
+  expect(await page.evaluate(()=>localStorage.getItem('brisko.workflow.drafts'))).toBe(legacy);
 });
