@@ -48,6 +48,7 @@ export type RunEvidence = {
   mode?: string;
   workflowDigest?: string;
   versionMatches?: boolean;
+  tracking?: 'polling' | 'retrying' | 'paused' | 'complete';
   timeline: RunEvent[];
   nodes: Record<string, NodeEvidence>;
   edges: Record<string, {sourceId: string; targetId: string; branch?: 'true' | 'false'}>;
@@ -78,3 +79,6 @@ export function describeRunEvent(event: RunEvent): string {
   if (event.kind === 'edge') return `Traversed ${event.sourceId ?? '?'} → ${event.targetId ?? '?'}${event.branch ? ` (${event.branch} branch)` : ''}`;
   return [event.nodeId ?? event.kind, event.status, event.diagnosticCode].filter(Boolean).join(' · ');
 }
+
+const terminalStates=new Set(['succeeded','failed','cancelled','rejected','expired','needs_attention']);
+export function liveMotion(evidence?:RunEvidence,replay=false){return !!evidence?.runId && evidence.versionMatches===true && !replay && evidence.tracking==='polling' && !!evidence.status && !terminalStates.has(evidence.status);}
