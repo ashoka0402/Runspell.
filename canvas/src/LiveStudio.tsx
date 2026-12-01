@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { WorkflowSchema, type CompilePolicy, type Workflow } from '../../shared/index';
+import { CompilePolicySchema, WorkflowSchema, type CompilePolicy, type Workflow } from '../../shared/index';
 import { api, graphEvents } from './live-client';
 import { compareGraph, draftContent, readGraphEvents } from './authoring-draft';
 import type { RunEvidence } from './run-evidence';
@@ -28,10 +28,11 @@ type GenerationResult = {
   assumptions?: string[];
   connectionRequirements?: unknown[];
 };
-export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope }: {
+export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, onPreview, tool = 'prompt', draftScope, onPolicy }: {
   current: Workflow;
   tool?: string;
   draftScope?: string;
+  onPolicy?: (policy: CompilePolicy) => boolean;
   onCandidate: (definition: unknown, policy?: CompilePolicy, preservePositions?: boolean, recordUndo?: boolean) => boolean | void;
   selectedId?: string;
   onRunEvidence?: (evidence: RunEvidence) => void;
@@ -94,6 +95,19 @@ export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, on
   }
   async function connect() {
     try { const result = await api('/me'); setWorkspaces(result.workspaces); setWorkspace(result.workspaces[0]?.id ?? ''); setNotice(result.workspaces.length ? 'Authenticated. Choose a workspace.' : 'No enrolled workspace. Follow local identity enrollment instructions.'); } catch (error) { setNotice((error as Error).message); }
+  }
+  async function useWorkspaceCatalog() {
+    if (!workspace || !onPolicy) return;
+    const chosen = workspace;
+    setOperation(true);
+    try {
+      const catalog = await api(`/workspaces/${chosen}/node-catalog`);
+      if (latest.current.workspace !== chosen) return;
+      const policy = CompilePolicySchema.parse({workspaceId:'workspace_'+chosen.replaceAll('-',''),allowedOrigins:catalog.allowedOrigins,connections:catalog.connections ?? []});
+      if (!onPolicy(policy)) throw new Error('The current draft could not use this catalog. Review the draft and its destinations.');
+      setNotice('Workspace action catalog loaded. Approved origins and connection references are available for editing.');
+    } catch (error) { setNotice((error as Error).message); }
+    finally { if (latest.current.workspace === chosen) setOperation(false); }
   }
   async function listDrafts() {
     try { const result = await api(`${base}/workflows`); setSavedWorkflows(result.workflows); setLoadId(result.workflows[0]?.id ?? ''); }
@@ -320,9 +334,9 @@ export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, on
   return <section className="studio-panel" aria-label="Authenticated Prompt Studio">
     <h2>{tool === 'ghost' ? 'GHOST' : tool === 'execute' ? 'Run workflow' : 'Prompt Studio'}</h2><button type="button" disabled={busy || operation} onClick={connect}>Sign in / load workspaces</button>
     {!!workspaces.length && <label>Workspace<select value={workspace} onChange={event => setWorkspace(event.target.value)} disabled={busy || operation}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-    {workspace && <div><button type="button" disabled={busy || operation} onClick={listDrafts}>List saved workflows</button>{!!savedWorkflows.length && <><select aria-label="Saved workflow" value={loadId} onChange={event => setLoadId(event.target.value)}>{savedWorkflows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={busy || operation} onClick={() => loadDraft()}>Load selected workflow</button></>}</div>}
+    {workspace && <div>{onPolicy && <button type="button" disabled={busy || operation} onClick={useWorkspaceCatalog}>Use workspace node catalog</button>}<button type="button" disabled={busy || operation} onClick={listDrafts}>List saved workflows</button>{!!savedWorkflows.length && <><select aria-label="Saved workflow" value={loadId} onChange={event => setLoadId(event.target.value)}>{savedWorkflows.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={busy || operation} onClick={() => loadDraft()}>Load selected workflow</button></>}</div>}
     {conflict && <div role="alert"><p>Local edits are still in this browser. Copy any edits you want to keep before replacing them with the server revision.</p><button type="button" disabled={operation} onClick={() => { if (confirm('Replace this local draft with the saved server revision?')) void loadDraft(conflict, true); }}>Reload server revision</button></div>}
-    <p role="status">{notice}</p><div hidden={tool !== 'prompt'}><label><input type="checkbox" checked={free} onChange={event => setFree(event.target.checked)} />I verified free allowance and disabled paid overages for this provider.</label>
+    <p role="status">{notice}</p>{!workspace && <p className="studio-hint">Sign in and load the workspace node catalog before configuring real website URLs or connections. Live actions remain gated.</p>}<div hidden={tool !== 'prompt'}><label><input type="checkbox" checked={free} onChange={event => setFree(event.target.checked)} />I verified free allowance and disabled paid overages for this provider.</label>
     <ol aria-label="AI conversation">{history.map((entry, index) => <li key={index}><strong>{entry.role}: </strong>{entry.text}</li>)}</ol>
     <label>Message<textarea value={prompt} maxLength={3800} onChange={event => setPrompt(event.target.value)} placeholder="Create, revise or clarify this workflow" /></label>
     <button type="button" disabled={!workspace || !free || busy || operation || !!conflict || interrupted || !prompt.trim()} onClick={generate}>{busy && pendingGeneration ? 'Planning…' : 'Propose workflow changes'}</button>{pendingGeneration && <button type="button" onClick={cancel}>Cancel generation</button>}
@@ -332,7 +346,7 @@ export function LiveStudio({ current, onCandidate, selectedId, onRunEvidence, on
       if (busy) throw new Error('Wait for authoring to finish before using execution controls.');
       return save();
     }} selectedId={selectedId} current={current} notice={setNotice} />
-    </div><div hidden={tool !== 'execute' && tool !== 'ghost'}><ConnectionsPanel workspace={workspace} /></div><div hidden={tool !== 'ghost'}><RecordingPanel workspace={workspace} current={current} onCandidate={onCandidate} /></div>
+    </div><div><ConnectionsPanel workspace={workspace} /></div><div hidden={tool !== 'ghost'}><RecordingPanel workspace={workspace} current={current} onCandidate={onCandidate} /></div>
     {proposal && diff && <div hidden={tool !== 'prompt'} aria-label="Review AI revision"><h3>Review proposed graph</h3>
       <p>Green marks additions, amber marks changes, and red marks removals. The canvas labels proposed nodes and summarizes changed connections here.</p>
       <ul>{Object.entries(diff.nodes).map(([id, change]) => <li key={id}>{change}: {proposal.definition.nodes.find(node => node.id === id)?.label ?? current.nodes.find(node => node.id === id)?.label ?? id}</li>)}
