@@ -1,7 +1,8 @@
+import { compileWorkflow } from '../../shared/index.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStudioDocument, importWorkflow, replaceCanvasGraph } from '../../studio/model.js';
-import { invoiceWorkflow } from '../../fixtures/m0/invoice.js';
+import { createStudioDocument, importWorkflow, replaceCanvasGraph, saveStudio, loadStudio } from '../../studio/model.js';
+import { invoiceWorkflow, invoicePolicy } from '../../fixtures/m0/invoice.js';
 import { compareGraph, draftContent, readGraphEvents } from '../../canvas/src/authoring-draft.js';
 test('canvas edits preserve identity, increment revision, and reject cycles', () => {
   const initial = createStudioDocument();
@@ -42,4 +43,23 @@ test('persisted candidate playback requires contiguous event IDs and matching ge
   assert.deepEqual(readGraphEvents(frame, 1, 'one'), [{ id: 2, node }]);
   assert.throws(() => readGraphEvents(frame, 0, 'one'), /sequence/);
   assert.throws(() => readGraphEvents(frame, 1, 'two'), /another proposal/);
+});
+
+test('unconfigured local nodes survive draft storage but cannot compile or bypass destination policy', () => {
+  const initial=createStudioDocument();
+  const workflow=structuredClone(initial.snapshot.workflow);
+  workflow.nodes=[{id:'node_open',label:'Open webpage',actionType:'browser.navigate',actionVersion:1,config:{},inputs:{}}];
+  const draft=replaceCanvasGraph(initial,workflow,{node_open:{x:80,y:80}});
+  let raw:string|null=null;
+  const storage={getItem:()=>raw,setItem:(_key:string,value:string)=>{raw=value;}};
+  saveStudio(storage,draft,null);
+  const restored=loadStudio(storage)!;
+  assert.deepEqual(restored.snapshot.workflow.nodes,workflow.nodes);
+  assert.throws(()=>compileWorkflow(restored.snapshot.workflow,invoicePolicy));
+  const configured=structuredClone(workflow);
+  configured.nodes[0]!.config={url:'https://portal.example/invoice/known'};
+  const edited=replaceCanvasGraph(restored,configured,restored.positions);
+  assert.equal(compileWorkflow(edited.snapshot.workflow,invoicePolicy).workflow.nodes[0]!.config.url,'https://portal.example/invoice/known');
+  configured.nodes[0]!.config={url:'https://unapproved.example/'};
+  assert.throws(()=>replaceCanvasGraph(edited,configured,edited.positions),/destination/i);
 });
