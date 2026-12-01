@@ -209,3 +209,90 @@ pre { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12p
 
 .studio-badges{margin-left:auto}.studio-main-actions{margin-left:0}.studio-header .studio-heading{flex:1}
 @media(max-width:780px){.studio-header .studio-heading{flex-basis:100%}}
+
+/* Compact reference layout. The primary canvas deliberately uses the olive/dark
+   editor palette independently of the dashboard theme. */
+.reference-canvas{
+  --canvas-bg:#1c211b;--canvas-panel:#292f27;--canvas-head:#30382c;
+  --canvas-control:#3b4437;--canvas-control-hover:#46533f;--canvas-line:#56634e;
+  --canvas-text:#f4f6f1;--canvas-muted:#c8d1bf;--canvas-accent:#e3fa77;
+  color-scheme:dark;color:var(--canvas-text);background:var(--canvas-bg);
+  border:1px solid #505a48;border-radius:20px;padding:0 12px 12px;
+  min-height:calc(100dvh - 26px);overflow:hidden
+}
+.reference-canvas .studio-header{margin:0 -12px 12px;padding:14px 22px;border:0;border-radius:18px;background:var(--canvas-head);min-height:70px;gap:12px}
+.reference-canvas .studio-heading{gap:10px;flex:1}
+.reference-canvas .studio-heading h1{font-weight:700;font-size:clamp(22px,2.4vw,30px);letter-spacing:-.035em}
+.reference-canvas .studio-back{border:0;padding:4px 6px;color:var(--canvas-muted);font-size:18px}
+.reference-canvas .studio-badges{display:none}
+.reference-canvas .studio-main-actions{margin-left:auto;gap:12px}
+.reference-canvas .studio-main-actions button{min-width:98px;border:0;border-radius:14px;padding:12px 18px;background:#46533f;color:var(--canvas-text);font-size:15px;font-weight:500}
+.reference-canvas .studio-main-actions .studio-accent{background:var(--canvas-accent);color:#111410}
+.reference-canvas .studio-main-actions .studio-accent:hover{background:#d6ef68;color:#111410}
+.reference-canvas .studio-layout{grid-template-columns:minmax(0,1fr) clamp(255px,29vw,340px);gap:14px;align-items:start}
+.reference-canvas .studio-canvas-panel{border:0;background:transparent;overflow:visible;border-radius:0}
+.reference-canvas .studio-flow{background:transparent;height:max(470px,calc(100dvh - 145px))}
+.reference-canvas .canvas-engine{gap:12px;align-items:stretch}
+.reference-canvas .canvas-library{width:clamp(180px,22vw,260px)!important;max-width:none;min-width:0;border:0;border-radius:14px;resize:none;background:var(--canvas-panel);padding:12px}
+.reference-canvas .canvas-library:not([open]){width:45px!important;min-width:45px}
+.reference-canvas .canvas-library>summary{font-size:20px;font-weight:700;color:var(--canvas-text);padding:0 4px;margin:0 0 12px;list-style:none}
+.reference-canvas .canvas-library:not([open])>summary{font-size:11px;writing-mode:vertical-rl}
+.canvas-category>summary,.canvas-search>summary,.canvas-toolbar-menu>summary{list-style:none}
+.canvas-category>summary::-webkit-details-marker,.canvas-search>summary::-webkit-details-marker,.canvas-toolbar-menu>summary::-webkit-details-marker{display:none}
+.reference-canvas .canvas-category{margin:0 0 8px}
+.reference-canvas .canvas-category>summary{display:flex;align-items:center;min-height:40px;padding:9px 11px;border-radius:9px;background:var(--canvas-control);font-size:14px;line-height:1.4;color:var(--canvas-text);font-weight:500}
+.reference-canvas .canvas-category>summary:hover{background:var(--canvas-control-hover)}
+.reference-canvas .canvas-category[data-active=true]>summary{background:var(--canvas-accent);color:#111410}
+.reference-canvas .canvas-category[open]>summary{margin-bottom:6px}
+.reference-canvas .canvas-category button{padding:8px;margin:4px 0;border-radius:7px}
+.reference-canvas .canvas-category button small{color:inherit;opacity:.75}
+.reference-canvas .canvas-search{margin:0 0 8px}
+.reference-canvas .canvas-search>summary{background:transparent;color:var(--canvas-muted);font-size:11px;padding:3px 5px}
+.reference-canvas .canvas-workspace{position:relative;min-width:0}
+.reference-canvas .canvas-toolbar-menu{position:absolute;z-index:6;left:8px;top:8px;max-width:calc(100% - 16px)}
+.reference-canvas .canvas-toolbar-menu>summary{cursor:pointer;background:var(--canvas-panel);color:var(--canvas-muted);border-radius:7px;padding:6px 9px;font-size:11px}
+.reference-canvas .canvas-toolbar{background:var(--canvas-panel);border:1px solid var(--canvas-line);border-radius:8px}
+.reference-canvas .canvas-surface{background:var(--canvas-bg);border-radius:10px}
+.reference-canvas .canvas-empty strong{color:var(--canvas-muted);font-size:20px;font-weight:500}
+.reference-canvas .canvas-empty p{color:var(--canvas-muted);font-size:14px}
+.reference-canvas .canvas-surface:has(.canvas-empty) .react-flow__minimap{display:none}
+.reference-canvas .studio-right-sidebar{background:var(--canvas-panel);border:0;border-radius:14px;padding:16px;min-height:max(470px,calc(100dvh - 145px));max-height:max(470px,calc(100dvh - 145px));width:100%!important;overflow:auto}
+.reference-canvas .studio-tool-summary{font-size:11px!important;color:var(--canvas-muted);padding:0 0 5px!important}
+.reference-canvas .studio-side-title{font-size:23px;color:var(--canvas-accent);font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+.reference-canvas .studio-right-sidebar [role=tablist]{background:var(--canvas-panel);position:static;gap:2px;padding:0 0 13px}
+.reference-canvas .studio-right-sidebar [role=tab]{font-size:12px;color:var(--canvas-muted);background:transparent;border:0;padding:3px 4px;border-radius:4px}
+.reference-canvas .studio-right-sidebar [role=tab][aria-selected=true]{color:var(--canvas-accent);background:transparent}
+.reference-canvas .studio-right-sidebar [role=tab].studio-tab-ghost,.reference-canvas .studio-right-sidebar [role=tab].studio-tab-execute{display:none}
+.reference-canvas .studio-right-sidebar [role=tab].studio-tab-prompt[aria-selected=true]{display:none}
+.reference-canvas .compact-live-panel{padding:0!important;background:transparent!important;border:0!important}
+.reference-canvas .workspace-connect{width:100%;border:2px solid var(--canvas-line);border-radius:12px;min-height:46px;background:var(--canvas-control);color:var(--canvas-text);font-size:14px}
+.reference-canvas .workspace-options{margin:10px 0}
+.reference-canvas .workspace-options>summary{cursor:pointer;color:var(--canvas-muted);font-size:12px}
+.reference-canvas .prompt-composer{margin:20px 0 16px}
+.reference-canvas .prompt-composer textarea{min-height:155px;resize:vertical;background:#353e31;border:0;border-radius:12px;padding:14px;font-size:15px;color:var(--canvas-text)}
+.reference-canvas .prompt-composer textarea::placeholder{color:var(--canvas-muted);opacity:1}
+.reference-canvas .prompt-propose{display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--canvas-accent);color:#111410;font-size:14px;font-weight:500}
+.reference-canvas .prompt-propose:disabled{opacity:.73;cursor:not-allowed}
+.reference-canvas .prompt-propose:hover:not(:disabled){background:#d6ef68;color:#111410}
+.reference-canvas .workspace-notice{margin:10px 0;font-size:12px;overflow-wrap:anywhere}
+.reference-canvas .studio-prompt-panel{gap:4px;margin-top:10px}
+.reference-canvas .studio-offline:not([open]){padding:4px 0!important;background:transparent;border:0;margin:0}
+.reference-canvas .studio-offline:not([open]) summary{font-size:11px;color:var(--canvas-muted)}
+.reference-canvas .studio-workflow-settings{margin:8px 0 0 4px;font-size:11px;color:var(--canvas-muted)}
+.reference-canvas .studio-workflow-settings>summary{cursor:pointer}
+.reference-canvas .studio-step-strip:empty{display:none}
+.reference-canvas .studio-step-strip,.reference-canvas .studio-review-bar,.reference-canvas .studio-canvas-heading{background:transparent;border-color:var(--canvas-line)}
+.reference-canvas .studio-panel,.reference-canvas .canvas-add-node,.reference-canvas .canvas-context{background:var(--canvas-panel);border-color:var(--canvas-line);color:var(--canvas-text)}
+.reference-canvas label,.reference-canvas p,.reference-canvas .studio-hint,.reference-canvas .studio-connections small,.reference-canvas .studio-assumptions ul,.reference-canvas .studio-build-state span{color:var(--canvas-muted)}
+.reference-canvas button,.reference-canvas input,.reference-canvas textarea,.reference-canvas select{background:var(--canvas-control);color:var(--canvas-text);border-color:var(--canvas-line)}
+.reference-canvas button:hover:not(:disabled){background:var(--canvas-control-hover);color:var(--canvas-text)}
+.reference-canvas .studio-primary,.reference-canvas .canvas-library button[aria-pressed=true]{background:var(--canvas-accent);color:#111410;border-color:var(--canvas-accent)}
+.reference-canvas .workflow-node{background:#303a2c;color:var(--canvas-text);border-color:#84937b}
+.reference-canvas .workflow-node small{color:var(--canvas-muted)}
+.reference-canvas .studio-action-type,.reference-canvas .studio-draft-tag,.reference-canvas .studio-callout,.reference-canvas .studio-sample,.reference-canvas .studio-prototype-note{background:#353e31;color:var(--canvas-muted);border-color:var(--canvas-line)}
+.reference-canvas .studio-execution-drawer{background:var(--canvas-panel);color:var(--canvas-text);border-color:var(--canvas-line)}
+.reference-canvas button:focus-visible,.reference-canvas summary:focus-visible,.reference-canvas a:focus-visible{outline:2px solid var(--canvas-accent);outline-offset:2px}
+.reference-canvas .visually-hidden{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.reference-canvas .react-flow__controls-button{background:var(--canvas-panel);color:var(--canvas-text);fill:var(--canvas-text);border-color:var(--canvas-line)}
+@media(max-width:1000px){.reference-canvas .studio-layout{grid-template-columns:minmax(0,1fr) 260px;gap:9px}.reference-canvas .canvas-library{width:clamp(160px,22vw,210px)!important}.reference-canvas .canvas-engine{gap:8px}.reference-canvas .studio-main-actions button{min-width:78px;padding:10px 13px}.reference-canvas .studio-right-sidebar{padding:12px}}
+@media(max-width:760px){.reference-canvas .studio-layout{display:flex;flex-direction:column}.reference-canvas .studio-header{padding:12px;flex-wrap:wrap}.reference-canvas .studio-heading{flex-basis:100%}.reference-canvas .studio-main-actions{margin:0;gap:7px}.reference-canvas .studio-flow{height:490px}.reference-canvas .canvas-library{width:132px!important;padding:7px}.reference-canvas .canvas-library>summary{font-size:15px}.reference-canvas .canvas-category>summary{font-size:11px;padding:7px}.reference-canvas .studio-right-sidebar{min-height:0;max-height:none}.reference-canvas .studio-canvas-panel{min-width:0;width:100%}}
