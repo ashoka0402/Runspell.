@@ -170,3 +170,53 @@ test('only Learn routes have a translucent development cover and usable navigati
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page.getByText('Good morning, Harshit', { exact: true })).toBeVisible();
 });
+
+test('overview text maintains readable contrast when switching themes', async ({ page }) => {
+  await page.goto('/app/#/overview');
+  const theme = page.getByRole('button', { name: 'Switch theme', exact: true });
+  const pairs = [
+    ['.overview-hero .limebtn', '.overview-hero .limebtn'],
+    ['.overview-hero .people i:first-child', '.overview-hero .people i:first-child'],
+    ['.overview-side .usage:not(.lime) .top', '.overview-side .usage:not(.lime)'],
+    ['.overview-side .usage:not(.lime) strong', '.overview-side .usage:not(.lime)'],
+    ['.overview-side .usage:not(.lime) small', '.overview-side .usage:not(.lime)'],
+    ['.overview-side .usage.lime .top', '.overview-side .usage.lime'],
+    ['.overview-side .usage.lime strong', '.overview-side .usage.lime'],
+    ['.overview-side .usage.lime small', '.overview-side .usage.lime'],
+    ['.overview-grid .allowance-value', '.overview-grid .mini-stat:has(.allowance-value)'],
+  ];
+  const contrast = async (foreground: string, background: string) => page.evaluate(([fg, bg]) => {
+    const luminance = (color: string) => {
+      const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(c => {
+        const v = c / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    const a = luminance(getComputedStyle(document.querySelector(fg)!).color);
+    const b = luminance(getComputedStyle(document.querySelector(bg)!).backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }, [foreground, background]);
+  const check = async (entries: string[][]) => {
+    for (const [fg, bg] of entries) {
+      await expect.poll(() => contrast(fg, bg), { message: fg + ' should meet 4.5:1 text contrast' }).toBeGreaterThanOrEqual(4.5);
+    }
+  };
+  await expect(page.locator('body')).not.toHaveClass(/darkmode/);
+  await check(pairs);
+  await theme.click();
+  await expect(page.locator('body')).toHaveClass(/darkmode/);
+  await check([...pairs,
+    ['.overview-grid .mini-stat:not(.dark) small', '.overview-grid .mini-stat:not(.dark)'],
+    ['.overview-grid .mini-stat.dark small', '.overview-grid .mini-stat.dark'],
+    ['.overview-grid .axis', '.overview-grid .ops-card'],
+    ['.overview-grid .listrow time', '.overview-grid .list-card'],
+    ['.overview-grid .sectiontitle a', '.overview-grid .list-card'],
+    ['.overview-grid .daily-limit span', '.overview-grid .daily-limit span'],
+    ['.overview-grid .segmented button.active', '.overview-grid .segmented button.active'],
+    ['.overview-grid .segmented button:not(.active)', '.overview-grid .segmented'],
+  ]);
+  await theme.click();
+  await expect(page.locator('body')).not.toHaveClass(/darkmode/);
+  await check(pairs);
+});
