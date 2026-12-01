@@ -60,7 +60,8 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   const [error, setError] = useState(initial.error);
   const [notice, setNotice] = useState('');
   const [rightTab, setRightTab] = useState('prompt');
-  function showTool(tab: string) { setRightTab(tab); const details = rightPanel.current?.querySelector('details'); if (details) details.open = true; rightPanel.current?.scrollTo({top:0}); }
+  const [toolsOpen,setToolsOpen]=useState(true);
+  function showTool(tab: string) { setRightTab(tab); setToolsOpen(true); rightPanel.current?.scrollTo({top:0}); }
   const [panels]=useState(loadEditorPreferences);
   const rightPanel=useRef<HTMLElement>(null);
   useEffect(()=>{const panel=rightPanel.current;if(!panel)return;let timer:ReturnType<typeof setTimeout>;const observer=new ResizeObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{if(innerWidth>780)saveEditorPreferences({rightWidth:Math.min(600,Math.max(240,panel.getBoundingClientRect().width))});},250);});observer.observe(panel);return()=>{observer.disconnect();clearTimeout(timer);};},[]);
@@ -169,6 +170,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
   function applyWorkspacePolicy(policy: CompilePolicy): boolean {
     const existing = documentRef.current;
     if (!existing) return false;
+    if (playing || existing.pendingEvents.length) { setError('Finish or cancel the current draft generation before changing workspace policy.'); return false; }
     if (existing.snapshot.workflow.workspaceId !== invoicePolicy.workspaceId && existing.snapshot.workflow.workspaceId !== policy.workspaceId) {
       setError('This draft belongs to another workspace. Open a new blank scenario or load a saved workflow.');
       return false;
@@ -229,7 +231,7 @@ export function Studio({ entry = {} }: { entry?: CanvasEntry }) {
         <div className="studio-review-bar"><p>{incomplete ? 'This draft is unfinished. Saved steps remain editable.' : 'Review connections and permissions before activating in Connected Prompt Studio.'}</p><div className="studio-button-row"><button type="button" onClick={validate} disabled={!snapshot.workflow.nodes.length}>Validate draft</button><button type="button" onClick={() => setShowSample(value => !value)} disabled={incomplete || !document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice')}>View sample result</button><button type="button" onClick={() => showTool('execute')}>Execution settings</button></div></div>
         {showSample && document.targetWorkflow?.nodes.some(node=>node.id==='read_invoice' && node.actionType==='browser.read_invoice') && <div className="studio-sample" role="status"><h3>Illustrative invoice sample · not executed</h3><p>{invoiceMockEvidence.invoiceId} · sample amount {invoiceMockEvidence.amount.toLocaleString('en-IN')}</p><p>{invoiceMockEvidence.note}</p></div>}
       </main>
-      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={entry.draftKey ? true : panels.rightOpen} onToggle={e=>saveEditorPreferences({rightOpen:e.currentTarget.open})}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['ghost','GHOST recorder'],['execute','Execution'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => showTool(key)}>{label}</button>)}</div>
+      <aside ref={rightPanel} className="studio-right-sidebar" style={{width:panels.rightWidth}}><details open={toolsOpen} onToggle={e=>{setToolsOpen(e.currentTarget.open);saveEditorPreferences({rightOpen:e.currentTarget.open});}}><summary>Workflow tools</summary><div role="tablist" aria-label="Workflow tools">{[['prompt','Prompt Studio'],['inspector','Node Inspector'],['ghost','GHOST recorder'],['execute','Execution'],['run','Run Details']].map(([key,label]) => <button type="button" role="tab" aria-selected={rightTab === key} key={key} onClick={() => showTool(key)}>{label}</button>)}</div>
       <div hidden={!['prompt','ghost','execute'].includes(rightTab)}><LiveStudio tool={rightTab} draftScope={entry.draftKey} onPolicy={applyWorkspacePolicy} onRunEvidence={setLiveEvidence} onPreview={setGraphPreview} current={snapshot.workflow} selectedId={selectedId} onCandidate={importValue} /></div>
       <div className="studio-prompt-panel" hidden={rightTab !== 'prompt'}>
         <details className="studio-panel studio-offline" open={!entry.draftKey}><summary>Offline invoice example</summary><h2>Start with the outcome</h2>
