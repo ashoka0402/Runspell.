@@ -13,6 +13,7 @@ test('collaborative rooms persist graph and presence, enforce membership, and re
  const wid=randomUUID(),other=randomUUID(),owner=randomUUID(),editor=randomUUID(),viewer=randomUUID(),outsider=randomUUID();
  const tokens={owner,editor,viewer,outsider};
  const app=buildDraftApi({pool,allowedOrigins:invoicePolicy.allowedOrigins,authenticate:async req=>tokens[(req.headers.authorization??'').replace('Bearer ','') as keyof typeof tokens]??null});
+ app.addHook('onError',async(_req,_reply,error)=>{if('code'in error)console.error('Collaboration test request error:',error.code,error.message);});
  t.after(async()=>{try{await app.close();}finally{await Promise.all([admin.end(),pool.end()]);}});
  await admin.query('INSERT INTO runspell.workspaces(id,name) VALUES($1,$2),($3,$4)',[wid,'Collaboration',other,'Other']);
  for(const [name,id]of Object.entries(tokens))await admin.query("INSERT INTO runspell.users(id,identity_issuer,identity_subject) VALUES($1,'https://identity.example.test',$2)",[id,name+id]);
@@ -30,7 +31,8 @@ test('collaborative rooms persist graph and presence, enforce membership, and re
  assert.equal((await send('viewer',sessionB,-1)).statusCode,403);
  assert.equal((await send('outsider',sessionB,-1)).statusCode,404);
  assert.equal((await app.inject({method:'POST',url:root+'/'+room.id+'/sync',payload:body(sessionB,-1)})).statusCode,401);
- const a=SharedStateSchema.parse((await send('owner',sessionA,-1)).json());assert.deepEqual(a.graph?.positions,graph.positions);
+ const firstResponse=await send('owner',sessionA,-1);assert.equal(firstResponse.statusCode,200,firstResponse.body);
+ const a=SharedStateSchema.parse(firstResponse.json());assert.deepEqual(a.graph?.positions,graph.positions);
  const b=SharedStateSchema.parse((await send('editor',sessionB,-1)).json());assert.equal(b.participants[0]?.sessionId,sessionA);assert.deepEqual(b.participants[0]?.cursor,{x:5,y:7});
  const edited=structuredClone(graph);edited.positions.open_portal={x:120,y:80};
  const saved=SharedStateSchema.parse((await send('owner',sessionA,0,edited)).json());assert.equal(saved.revision,1);assert.equal(saved.conflict,false);
