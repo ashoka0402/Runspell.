@@ -18,12 +18,22 @@ async function addNode(page: Page, action: string, config: unknown, inputs: unkn
   const category = page.locator('.canvas-category').filter({has:page.getByRole('button', {name: new RegExp(action.replace('.', '\\.')), includeHidden:true})});
   if (await category.getAttribute('open') === null) await category.locator('summary').click();
   await category.getByRole('button', {name: new RegExp(action.replace('.', '\\.'))}).click();
-  const dialog = page.getByRole('dialog', { name: 'Configure new action' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('New node configuration JSON').fill(JSON.stringify(config));
-  await dialog.getByLabel('New node input bindings JSON').fill(JSON.stringify(inputs));
-  await dialog.getByRole('button', {name: 'Add configured draft node'}).click();
-  await expect(dialog).toBeHidden();
+  const placed=(await saved(page)).snapshot.workflow.nodes.at(-1)!;
+  expect(placed.actionType).toBe(action);
+  expect(placed.config).toEqual({});
+  expect(placed.inputs).toEqual({});
+  await expect(page.getByRole('dialog', {name:'Configure new action'})).toHaveCount(0);
+  const node=page.locator(`.react-flow__node[data-id="${placed.id}"]`);
+  await expect(node).toBeVisible();
+  await expect(node.getByText('Needs configuration')).toBeVisible();
+  await node.click();
+  await expect(page.getByRole('heading',{name:'Step details',exact:true})).toBeVisible();
+  await page.locator('.node-advanced > summary').click();
+  await page.getByLabel('Configuration JSON',{exact:true}).fill(JSON.stringify(config));
+  await page.getByLabel('Typed input mappings JSON',{exact:true}).fill(JSON.stringify(inputs));
+  await page.getByRole('button',{name:'Save step changes'}).click();
+  await expect.poll(async()=> (await saved(page)).snapshot.workflow.nodes.find(n=>n.id===placed.id)?.config).toEqual(config);
+  await expect.poll(async()=> (await saved(page)).snapshot.workflow.nodes.find(n=>n.id===placed.id)?.inputs).toEqual(inputs);
 }
 
 test('blank scenario opens the unified three-panel React Flow canvas with real categories and controls', async ({ page }) => {
@@ -107,4 +117,32 @@ test('separate blank scenarios do not overwrite earlier canvases and legacy data
   await expect(host.locator('.react-flow__node')).toHaveCount(1);
   expect((await saved(page)).snapshot.workflow).toEqual(first.snapshot.workflow);
   expect(await page.evaluate(()=>localStorage.getItem('brisko.workflow.drafts'))).toBe(legacy);
+});
+
+test('desktop canvas fits the viewport, and nodes can be placed before setting their parameters', async ({page})=>{
+  await page.setViewportSize({width:1366,height:768});
+  const host=await openBlankScenario(page);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  const library=(await host.locator('.canvas-library').boundingBox())!;
+  const right=(await host.locator('.studio-right-sidebar').boundingBox())!;
+  expect(library.y+library.height).toBeLessThanOrEqual(768);
+  expect(right.y+right.height).toBeLessThanOrEqual(768);
+  await host.locator('.canvas-category > summary').filter({hasText:'Browser Automation'}).click();
+  await host.getByRole('button',{name:/browser\.navigate/}).click();
+  const draft=await saved(page);
+  const node=host.locator('.react-flow__node').first();
+  expect(draft.snapshot.workflow.nodes[0]?.config).toEqual({});
+  await expect(node.getByText('Needs configuration')).toBeVisible();
+  await expect(host.getByRole('heading',{name:'Prompt Studio',exact:true})).toBeVisible();
+  await host.getByRole('button',{name:'Validate',exact:true}).click();
+  await expect(host.getByRole('alert')).toContainText('Definition is not ready');
+  await page.reload();
+  await expect(node).toBeVisible();
+  await node.click();
+  await host.getByRole('textbox',{name:'Url',exact:true}).fill('https://portal.example/invoice/known');
+  await host.getByRole('button',{name:'Save step changes'}).click();
+  await expect.poll(async()=> (await saved(page)).snapshot.workflow.nodes[0]?.config.url).toBe('https://portal.example/invoice/known');
+  await expect(node.getByText('Needs configuration')).toHaveCount(0);
+  await host.getByRole('button',{name:'Validate',exact:true}).click();
+  await expect(host.getByRole('status').filter({hasText:'Definition valid:'})).toBeVisible();
 });
