@@ -228,3 +228,9 @@ body{font-size:14.5px;line-height:1.4;transition:background-color .55s ease,colo
 .darkmode .overview-grid .bar.is-hovered{outline-color:var(--lime)}
 .darkmode .overview-hero :focus-visible,.darkmode .overview-grid :focus-visible{outline-color:var(--lime)}
 .darkmode .overview-hero .limebtn:focus-visible,.darkmode .overview-side .forecast-actions .whitebtn:first-child:focus-visible{outline-color:#f7f9f4}
+
+/* The shared editor gets full workspace width. */
+.canvas-page .main{padding:82px 14px 24px 0}
+.canvas-page .page{max-width:none}
+.canvas-page #studio-host{min-height:calc(100dvh - 105px)}
+@media(max-width:760px){.canvas-page .main{padding:80px 8px 16px 0}}
