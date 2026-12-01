@@ -552,3 +552,9 @@ Report issues and proposed changes through [GitHub Issues](https://github.com/as
 **Runspell** — AI-assisted workflow design, controlled execution, and evidence you can inspect.
 
 Maintained in [ashoka0402/Runspell.](https://github.com/ashoka0402/Runspell.)
+
+### Node configuration assistant and live canvas evidence
+
+Select a placed node, connect an authenticated workspace in Prompt Studio, and open **Configure with AI** in the Inspector. Enter the desired behavior, confirm verified free allowance, and review the proposed configuration and typed inputs. Apply changes explicitly; nothing runs or activates. The assistant uses only the selected action schema, redacted saved metadata and approved origins. New output mappings remain manual. The workspace's existing 10-generation daily quota also applies to node suggestions. The server endpoint accepts incomplete local drafts without creating a server workflow. Gemini must be enabled with the documented environment configuration.
+
+After activating and starting an authorized version, the canvas displays observed step statuses, duration, attempts and traversed edges. Running nodes and their observed incoming edges animate while runtime polling is healthy. Paused/retrying polling, mismatched versions, terminal runs and receipt replay do not produce live motion. Reduced-motion preferences disable animations without hiding status.
