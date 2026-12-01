@@ -11,7 +11,7 @@ async function saved(page: Page): Promise<StudioDocument> {
 
 async function openStudio(page: Page) {
   await page.goto('/app/#/studio');
-  await expect(page.getByRole('heading', { name: 'Prompt Studio', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Runspell Canvas', exact: true })).toBeVisible();
 }
 
 async function buildExample(page: Page) {
@@ -40,7 +40,7 @@ test('mock authoring saves a real draft, validates edits, and never calls action
   await buildExample(page);
   await page.getByRole('tab', { name: 'Node Inspector', exact: true }).click();
   await expect(page.getByText('This summary describes draft requirements, not verified account status. Manage and verify workspace connections in Connected Prompt Studio.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Activate unavailable here', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Execution settings', exact: true })).toBeEnabled();
 
   await selectStep(page, 'Read invoice fields');
   await page.getByRole('textbox', { name: 'Step label', exact: true }).fill('Read vendor invoice');
