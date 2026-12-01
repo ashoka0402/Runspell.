@@ -39,8 +39,8 @@ test('mock authoring saves a real draft, validates edits, and never calls action
   await expect(page.getByText('Mock planner', { exact: true })).toBeVisible();
   await buildExample(page);
   await page.getByRole('tab', { name: 'Node Inspector', exact: true }).click();
-  await expect(page.getByText('No accounts are connected in this prototype.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Activate unavailable', exact: true })).toBeDisabled();
+  await expect(page.getByText('This summary describes draft requirements, not verified account status. Manage and verify workspace connections in Connected Prompt Studio.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Activate unavailable here', exact: true })).toBeDisabled();
 
   await selectStep(page, 'Read invoice fields');
   await page.getByRole('textbox', { name: 'Step label', exact: true }).fill('Read vendor invoice');
@@ -58,7 +58,7 @@ test('mock authoring saves a real draft, validates edits, and never calls action
   await page.getByRole('button', { name: 'Keep current draft', exact: true }).click();
   expect((await saved(page)).snapshot.workflow).toEqual(accepted.snapshot.workflow);
   await page.getByRole('button', { name: 'View sample result', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Illustrative result/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Illustrative invoice sample/ })).toBeVisible();
   expect(externalRequests).toEqual([]);
   expect(browserErrors).toEqual([]);
 });

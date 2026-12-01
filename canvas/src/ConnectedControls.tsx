@@ -203,7 +203,7 @@ export function ConnectedControls(props: Props) {
 
   return <section className="studio-panel" aria-label="Authorized execution controls">
     <h3>Execution toolbar</h3>
-    <p>Live actions require configured server gates, verified connections, approved test targets and $0 additional spend.</p>
+    <p id="studio-run-help">Start manual run executes an explicitly activated, immutable version. Build mock draft only creates an offline example. Live actions require configured server gates, verified connections where required, approved test targets and $0 additional spend.</p>
     <label>Execution mode <select value={mode} disabled={busy} onChange={event => {
       setMode(event.target.value as typeof mode); setReviewedGraph(null); setActive(null);
     }}><option value="read_only">Read-only live</option><option value="controlled_write">Controlled test writes</option></select></label>
@@ -216,7 +216,7 @@ export function ConnectedControls(props: Props) {
     </label>
     <div className="studio-button-row">
       <button type="button" disabled={busy || !confirmed || !props.workspace} onClick={() => action(activate)}>Activate reviewed version</button>
-      <button type="button" disabled={busy || !confirmed || !boundVersion || !!runId && (!status || !terminal.has(status))} onClick={() => action(start)}>
+      <button type="button" disabled={busy || !confirmed || !boundVersion || !!runId && (!status || !terminal.has(status))} aria-describedby="studio-run-help" onClick={() => action(start)}>
         {runId ? 'Start another manual run' : 'Start manual run'}
       </button>
       <button type="button" disabled={busy || !props.workspace || !props.selectedId} onClick={() => action(() => testNode('validate'))}>Validate selected node</button>
