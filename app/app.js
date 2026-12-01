@@ -25,7 +25,7 @@ function canvasDraftMenu(){
     const prefix='relay.studio.v1.';
     const drafts=Object.keys(localStorage).filter(key=>key.startsWith(prefix)).map(key=>{
       const id=key.slice(prefix.length);if(!/^(?:draft-[0-9a-f-]{36}|scenario-\d+|template-\d+|legacy-blank)$/.test(id))return '';
-      const data=JSON.parse(localStorage.getItem(key));const name=data?.snapshot?.workflow?.name;
+      let data;try{data=JSON.parse(localStorage.getItem(key))}catch{return ''}const name=data?.snapshot?.workflow?.name;
       return typeof name==='string'?'<button data-route="canvas/'+id+'">'+escapeHTML(name)+'</button>':'';
     }).filter(Boolean);
     if(localStorage.getItem('relay.studio.v1'))drafts.push('<button data-route="studio">Previous saved canvas</button>');
@@ -41,7 +41,7 @@ function canvasEntry(){
   const legacyKey=kind==='scenario'?index:kind==='template'?key:kind==='legacy'?'blank':null;
   const legacy=legacyKey?workflowDrafts[legacyKey]:null;
   const source=kind==='scenario'?scenarios[Number(index)]:kind==='template'?scenarioTemplates[Number(index)]:null;
-  const modules=Array.isArray(legacy?.steps)?legacy.steps.map(step=>String(step.app||step.label||'Unsupported module')):kind==='template'&&source?source.slice(1):kind==='scenario'&&source?['Storefront','Mail']:[];
+  const modules=Array.isArray(legacy?.steps)?legacy.steps.map(step=>String(step?.app||step?.label||'Unsupported module')):kind==='template'&&source?source.slice(1):kind==='scenario'&&source?['Storefront','Mail']:[];
   return {draftKey:key,name:typeof legacy?.name==='string'?legacy.name:source?.[0]||'Untitled scenario',legacyModules:modules};
 }
 function init(){[state.route,state.filter]=readDashboardRoute();applyDashboardPreferences();$('#app').innerHTML=`<div class="shell"><aside class="rail"><a class="logo" href="../" aria-label="Runspell - Back to home" title="Back to home">&#10095;&#10095;</a><div class="navitems"><div class="rail-pill" id="rail-pill"></div>${sections.slice(0,7).map(s=>navItem(s)).join('')}</div><div class="rail-bottom">${sections.slice(7).map(s=>navItem(s)).join('')}<button class="rail-mini" data-action="expand" title="Expand sidebar" aria-label="Expand sidebar" aria-expanded="false">◧</button><div class="avatar">NH</div></div></aside><header class="topbar"><button class="workspace" data-action="workspace" aria-expanded="false"><span class="initial">TF</span><span><strong>${escapeHTML(dashboardWorkspaceName())}</strong><small><i class="dot"></i> 11 scenarios live</small></span>${ic('chevron',14)}</button><button class="search-global" data-action="global-search">${ic('search')}<span>Search scenarios, runs, people...</span><kbd>⌘K</kbd></button><div class="top-actions"><button class="roundbtn" data-action="theme" aria-label="Switch theme">${ic('moon')}</button><button class="roundbtn" data-action="notifications" aria-label="Notifications" aria-expanded="false">${ic('bell')}<b class="badge">3</b></button><button class="roundbtn" data-route="settings" aria-label="Settings">${ic('settings')}</button><button class="blackbtn" data-action="newmenu" aria-expanded="false">${ic('plus')} New scenario</button></div></header><main class="main" id="main"><div class="page enter" id="page"></div></main><div id="floating"></div><section id="learn-development-cover" class="development-cover" role="region" aria-labelledby="learn-development-title" hidden><div class="development-message"><span class="development-mark" aria-hidden="true">${ic('settings',32)}</span><p class="development-eyebrow">RUNSPELL · LEARN</p><h2 id="learn-development-title">Under Development</h2><p>The Learn section is currently under development. This section will be available in a future update.</p></div></section></div>`;renderPage(false);positionPill(false);openLinkedRun()}
@@ -57,7 +57,9 @@ function navigate(route, filter) {
   floating();
   positionPill();
   pageTransition = setTimeout(() => {
+    const wasFullscreen=document.body.classList.contains('canvas-fullscreen');
     renderPage(true);
+    if(wasFullscreen&&!document.body.classList.contains('canvas-fullscreen'))positionPill(false);
     openLinkedRun();
     window.scrollTo({top:0, behavior:'instant'});
   }, 230);
