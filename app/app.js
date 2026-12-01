@@ -18,11 +18,36 @@ function readDashboardRoute() {
   const folder = new URLSearchParams(query).get('folder');
   return [route || 'overview', route === 'scenarios/all' && scenarioFolders.includes(folder) ? folder : 'All'];
 }
-function routeBase(){return state.route.split('/')[0]||'overview'}
-function init(){[state.route,state.filter]=readDashboardRoute();applyDashboardPreferences();$('#app').innerHTML=`<div class="shell"><aside class="rail"><a class="logo" href="../" aria-label="Runspell - Back to home" title="Back to home">&#10095;&#10095;</a><div class="navitems"><div class="rail-pill" id="rail-pill"></div>${sections.slice(0,7).map(s=>navItem(s)).join('')}</div><div class="rail-bottom">${sections.slice(7).map(s=>navItem(s)).join('')}<button class="rail-mini" data-action="expand" title="Expand sidebar" aria-label="Expand sidebar" aria-expanded="false">◧</button><div class="avatar">NH</div></div></aside><header class="topbar"><button class="workspace" data-action="workspace" aria-expanded="false"><span class="initial">TF</span><span><strong>${escapeHTML(dashboardWorkspaceName())}</strong><small><i class="dot"></i> 11 scenarios live</small></span>${ic('chevron',14)}</button><button class="search-global" data-action="global-search">${ic('search')}<span>Search scenarios, runs, people...</span><kbd>⌘K</kbd></button><div class="top-actions"><a class="whitebtn m0-link" href="#/m0">M0 lab</a><button class="roundbtn" data-action="theme" aria-label="Switch theme">${ic('moon')}</button><button class="roundbtn" data-action="notifications" aria-label="Notifications" aria-expanded="false">${ic('bell')}<b class="badge">3</b></button><button class="roundbtn" data-route="settings" aria-label="Settings">${ic('settings')}</button><button class="blackbtn" data-action="newmenu" aria-expanded="false">${ic('plus')} New scenario</button></div></header><main class="main" id="main"><div class="page enter" id="page"></div></main><div id="floating"></div><section id="learn-development-cover" class="development-cover" role="region" aria-labelledby="learn-development-title" hidden><div class="development-message"><span class="development-mark" aria-hidden="true">${ic('settings',32)}</span><p class="development-eyebrow">RUNSPELL · LEARN</p><h2 id="learn-development-title">Under Development</h2><p>The Learn section is currently under development. This section will be available in a future update.</p></div></section></div>`;renderPage(false);positionPill(false);openLinkedRun()}
+function routeBase(){const base=state.route.split('/')[0]||'overview';return base==='canvas'?'studio':base}
+function openCanvas(key='draft-'+crypto.randomUUID()){state.menu='';state.modal='';floating();location.hash='/canvas/'+key}
+function canvasDraftMenu(){
+  try{
+    const prefix='relay.studio.v1.';
+    const drafts=Object.keys(localStorage).filter(key=>key.startsWith(prefix)).map(key=>{
+      const id=key.slice(prefix.length);if(!/^(?:draft-[0-9a-f-]{36}|scenario-\d+|template-\d+|legacy-blank)$/.test(id))return '';
+      const data=JSON.parse(localStorage.getItem(key));const name=data?.snapshot?.workflow?.name;
+      return typeof name==='string'?'<button data-route="canvas/'+id+'">'+escapeHTML(name)+'</button>':'';
+    }).filter(Boolean);
+    if(localStorage.getItem('relay.studio.v1'))drafts.push('<button data-route="studio">Previous saved canvas</button>');
+    if(workflowDrafts.blank)drafts.push('<button data-route="canvas/legacy-blank">Previous prototype draft</button>');
+    return drafts.length?'<hr><small>SAVED CANVASES</small>'+drafts.join(''):'';
+  }catch{return ''}
+}
+function canvasEntry(){
+  const key=state.route.split('/')[1];
+  if(!key)return {};
+  if(!/^(?:draft-[0-9a-f-]{36}|scenario-\d+|template-\d+|legacy-blank)$/.test(key))return {};
+  const [kind,index]=key.split('-');
+  const legacyKey=kind==='scenario'?index:kind==='template'?key:kind==='legacy'?'blank':null;
+  const legacy=legacyKey?workflowDrafts[legacyKey]:null;
+  const source=kind==='scenario'?scenarios[Number(index)]:kind==='template'?scenarioTemplates[Number(index)]:null;
+  const modules=Array.isArray(legacy?.steps)?legacy.steps.map(step=>String(step.app||step.label||'Unsupported module')):kind==='template'&&source?source.slice(1):kind==='scenario'&&source?['Storefront','Mail']:[];
+  return {draftKey:key,name:typeof legacy?.name==='string'?legacy.name:source?.[0]||'Untitled scenario',legacyModules:modules};
+}
+function init(){[state.route,state.filter]=readDashboardRoute();applyDashboardPreferences();$('#app').innerHTML=`<div class="shell"><aside class="rail"><a class="logo" href="../" aria-label="Runspell - Back to home" title="Back to home">&#10095;&#10095;</a><div class="navitems"><div class="rail-pill" id="rail-pill"></div>${sections.slice(0,7).map(s=>navItem(s)).join('')}</div><div class="rail-bottom">${sections.slice(7).map(s=>navItem(s)).join('')}<button class="rail-mini" data-action="expand" title="Expand sidebar" aria-label="Expand sidebar" aria-expanded="false">◧</button><div class="avatar">NH</div></div></aside><header class="topbar"><button class="workspace" data-action="workspace" aria-expanded="false"><span class="initial">TF</span><span><strong>${escapeHTML(dashboardWorkspaceName())}</strong><small><i class="dot"></i> 11 scenarios live</small></span>${ic('chevron',14)}</button><button class="search-global" data-action="global-search">${ic('search')}<span>Search scenarios, runs, people...</span><kbd>⌘K</kbd></button><div class="top-actions"><button class="roundbtn" data-action="theme" aria-label="Switch theme">${ic('moon')}</button><button class="roundbtn" data-action="notifications" aria-label="Notifications" aria-expanded="false">${ic('bell')}<b class="badge">3</b></button><button class="roundbtn" data-route="settings" aria-label="Settings">${ic('settings')}</button><button class="blackbtn" data-action="newmenu" aria-expanded="false">${ic('plus')} New scenario</button></div></header><main class="main" id="main"><div class="page enter" id="page"></div></main><div id="floating"></div><section id="learn-development-cover" class="development-cover" role="region" aria-labelledby="learn-development-title" hidden><div class="development-message"><span class="development-mark" aria-hidden="true">${ic('settings',32)}</span><p class="development-eyebrow">RUNSPELL · LEARN</p><h2 id="learn-development-title">Under Development</h2><p>The Learn section is currently under development. This section will be available in a future update.</p></div></section></div>`;renderPage(false);positionPill(false);openLinkedRun()}
 function navItem(s){return `<a class="navitem ${routeBase()===s?'active':''}" data-nav="${s}" data-label="${title(s)}" href="#/${s}" aria-label="${title(s)}">${ic(s==='scenarios'?'scenario':s)}${s==='runs'?'<b class="badge">5</b>':s==='apps'?'<b class="badge">2</b>':''}</a>`}
 function title(s){return s[0].toUpperCase()+s.slice(1)}
-function positionPill(animate=true){const active=$(`.navitem[data-nav="${routeBase()}"]`),pill=$('#rail-pill');if(!active||!pill)return;const rail=$('.navitems'), top=active.getBoundingClientRect().top-rail.getBoundingClientRect().top;const old=parseFloat(pill.dataset.top||top);pill.dataset.top=top;if(animate){pill.style.setProperty('--travel-height',Math.abs(top-old)+50+'px');pill.classList.add('stretch');pill.style.transform=`translateY(${Math.min(old,top)}px)`;setTimeout(()=>{pill.classList.remove('stretch');pill.style.transform=`translateY(${top}px)`},120)}else pill.style.transform=`translateY(${top}px)`;$$('.navitem').forEach(el=>el.classList.toggle('active',el.dataset.nav===routeBase()))}
+function positionPill(animate=true){const navBase=routeBase()==='studio'?'scenarios':routeBase(),active=$(`.navitem[data-nav="${navBase}"]`),pill=$('#rail-pill');if(!active||!pill)return;const rail=$('.navitems'), top=active.getBoundingClientRect().top-rail.getBoundingClientRect().top;const old=parseFloat(pill.dataset.top||top);pill.dataset.top=top;if(animate){pill.style.setProperty('--travel-height',Math.abs(top-old)+50+'px');pill.classList.add('stretch');pill.style.transform=`translateY(${Math.min(old,top)}px)`;setTimeout(()=>{pill.classList.remove('stretch');pill.style.transform=`translateY(${top}px)`},120)}else pill.style.transform=`translateY(${top}px)`;$$('.navitem').forEach(el=>el.classList.toggle('active',el.dataset.nav===navBase))}
 let pageTransition;
 function navigate(route, filter) {
   if (state.route === route && state.filter === filter) return;
@@ -46,7 +71,7 @@ function openLinkedRun() {
   }
 }
 function syncLearnDevelopmentCover(){const locked=routeBase()==='learn';$('#learn-development-cover').hidden=!locked;$('#page').inert=locked;$('.topbar').inert=locked;}
-function renderPage(enter=true){unmountM0Canvas();const page=$('#page');page.className='page'+(enter?' enter':'');const b=routeBase();document.title=`${state.route==='runs/recorder'?'Flight Recorder':title(b)} — Runspell`;const content=({overview,scenarios:scenariosPage,runs:runsPage,apps:dashboardAppsPage,team:dashboardTeamPage,data:dashboardDataPage,billing:dashboardBillingPage,learn:learnPage,help:helpPage,settings:dashboardSettingsPage,m0:m0Page,studio:studioPage})[b]?.()||overview();page.innerHTML=`<aside class="preview-notice" aria-label="Preview status"><strong>Preview workspace</strong><span>Dashboard figures and actions are sample data and simulations, not live activity. Connected run history is labelled separately.</span></aside>${content}`;syncLearnDevelopmentCover();if(b==='m0')mountM0Canvas();if(b==='studio')mountStudioCanvas();if(state.route==='runs/recorder')mountFlightRecorder();if(enter)setTimeout(()=>page.classList.remove('enter'),1400)}
+function renderPage(enter=true){unmountM0Canvas();const page=$('#page');page.className='page'+(enter?' enter':'');const b=routeBase();document.body.classList.toggle('canvas-page',b==='studio');document.title=`${state.route==='runs/recorder'?'Flight Recorder':b==='studio'?'Canvas':title(b)} — Runspell`;const content=({overview,scenarios:scenariosPage,runs:runsPage,apps:dashboardAppsPage,team:dashboardTeamPage,data:dashboardDataPage,billing:dashboardBillingPage,learn:learnPage,help:helpPage,settings:dashboardSettingsPage,m0:m0Page,studio:studioPage})[b]?.()||overview();page.innerHTML=b==='studio'?content:`<aside class="preview-notice" aria-label="Preview status"><strong>Preview workspace</strong><span>Dashboard figures and actions are sample data and simulations, not live activity. Connected run history is labelled separately.</span></aside>${content}`;syncLearnDevelopmentCover();if(b==='m0')mountM0Canvas();if(b==='studio')mountStudioCanvas();if(state.route==='runs/recorder')mountFlightRecorder();if(enter)setTimeout(()=>page.classList.remove('enter'),1400)}
 function hero(label,metrics=[],actions=''){return `<div class="headerline reveal" style="--i:0"><h1>${label}</h1>${metrics.map(([icon,value,sub,lime])=>`<div class="hero-metric"><span class="bubble ${lime?'lime':''}">${ic(icon)}</span><span><b>${value}</b><small>${sub}</small></span></div>`).join('')}<div class="header-actions">${actions}</div></div>`}
 function tabs(items,active){return `<div class="tabs reveal" style="--i:1">${items.map(([label,route,count])=>`<a class="tab ${state.route===route||active===route?'active':''}" href="#/${route}">${label}${count?` <b class="count">${count}</b>`:''}</a>`).join('')}</div>`}
 function chips(items,key='filter'){return `<div class="chips">${items.map(([label,count])=>`<button class="chip ${state[key]===label?'active':''}" data-${key}="${label}">${label}${count!==undefined?` <b class="count">${count}</b>`:''}</button>`).join('')}</div>`}
@@ -150,7 +175,7 @@ function floating() {
   if (state.runDetail) { $('#floating').innerHTML = runDrawer(); return; }
   const scenario = scenarios[state.menuIndex];
   const menu = {
-    newmenu: () => `<small>CREATE</small><button data-action="newscenario" data-focus="prompt">Build from a prompt</button><button data-action="newscenario">Blank scenario</button>${workflowDrafts.blank ? '<button data-action="resume-workflow">Resume saved draft</button>' : ''}<button data-route="scenarios/templates">From a template</button><hr><button data-action="invite">Invite people</button><button data-action="variable">New variable</button><button data-action="dashboard-webhook">New webhook</button>`,
+    newmenu: () => `<small>CREATE</small><button data-action="newscenario" data-focus="prompt">Build from a prompt</button><button data-action="newscenario">Blank scenario</button>${canvasDraftMenu()}<button data-route="scenarios/templates">From a template</button><hr><button data-action="invite">Invite people</button><button data-action="variable">New variable</button><button data-action="dashboard-webhook">New webhook</button>`,
     workspace: () => `<small>CURRENT WORKSPACE</small><strong class="dashboard-menu-title">${escapeHTML(dashboardWorkspaceName())}</strong><button data-route="overview">Workspace overview</button><button data-route="settings/workspace">Workspace settings</button><button data-route="team/people">Team members</button>`,
     notifications: () => `<small>NOTIFICATIONS</small><button data-route="runs/incomplete">Runs needing attention</button><button data-route="apps/connections">App connections</button><button data-route="settings/alerts">Alert settings</button>${dashboardNotificationsUnread?'<button data-action="mark-notifications-read">Mark all read</button>':'<span class="dashboard-menu-title">All caught up</span>'}`,
     cardmore: () => `<strong class="dashboard-menu-title">${scenario[0]}</strong><button data-route="scenarios/all/${state.menuIndex}">Scenario details</button><button data-action="edit-scenario" data-index="${state.menuIndex}">Open builder</button><button data-action="scenario-toggle" data-index="${state.menuIndex}">${scenario[2]==='Paused'?'Resume scenario':'Pause scenario'}</button>`,
@@ -242,14 +267,11 @@ function act(el) {
       } else showToast('Course complete');
       break;
     }
-    case 'newscenario':
-      openWorkflow();
-      if (el.dataset.focus === 'prompt') $('#workflow-prompt').focus();
-      break;
-    case 'use-template': openWorkflow(undefined, false, index); break;
-    case 'resume-workflow': openWorkflow(undefined,true); break;
-    case 'openbuilder': openWorkflow(Number(state.route.split('/')[2])); break;
-    case 'edit-scenario': openWorkflow(index); break;
+    case 'newscenario': openCanvas(); break;
+    case 'use-template': openCanvas('template-'+index); break;
+    case 'resume-workflow': openCanvas('legacy-blank'); break;
+    case 'openbuilder': openCanvas('scenario-'+Number(state.route.split('/')[2])); break;
+    case 'edit-scenario': openCanvas('scenario-'+index); break;
     case 'closebuilder': closeWorkflow(); break;
     case 'zoomin': case 'zoomout': case 'zoomreset':
       state.zoom = action === 'zoomreset' ? 1 : Math.max(.6, Math.min(1.5,state.zoom+(action==='zoomin'?.1:-.1)));
@@ -320,7 +342,7 @@ document.addEventListener('focusout',e=>{if(e.target.matches('.bar[data-bar-inde
 let m0CanvasLoading;
 let canvasMountRequest=0;
 function m0Page(){return `${hero('M0 compatibility lab')}<section class="card wide-card m0-intro"><p>This opt-in lab checks an isolated React Flow and GSAP renderer inside the existing workspace. It uses a validated fixture, does not save your changes, and cannot execute automation.</p><div class="m0-buttons"><button class="blackbtn" data-action="m0-mount">Mount canvas</button><button class="whitebtn" data-action="m0-unmount">Unmount canvas</button><a class="whitebtn" href="#/overview">Back to overview</a></div><p id="m0-mount-status" role="status">Loading renderer...</p></section><div id="m0-canvas-host"></div>`}
-function studioPage(){return '<div id="studio-mount-status" role="status">Loading Prompt Studio...</div><div id="studio-host"></div>'}
+function studioPage(){return '<div id="studio-mount-status" role="status">Loading Runspell Canvas...</div><div id="studio-host"></div>'}
 function mountM0Canvas(){return mountWorkspaceCanvas('m0')}
 function mountStudioCanvas(){return mountWorkspaceCanvas('studio')}
 async function mountWorkspaceCanvas(kind){
@@ -344,8 +366,8 @@ async function mountWorkspaceCanvas(kind){
     if(request!==canvasMountRequest||!host.isConnected||routeBase()!==kind||host.dataset.mountRequested!=='true')return;
     if(!window.RelayM0Canvas)throw new Error('Renderer did not initialize. Rebuild the canvas and check the validation tests.');
     if(kind==='studio'){
-      if(!window.RelayM0Canvas.mountStudio)throw new Error('Prompt Studio is missing from this build. Run npm run build and refresh.');
-      window.RelayM0Canvas.mountStudio(host);
+      if(!window.RelayM0Canvas.mountStudio)throw new Error('Canvas is missing from this build. Run npm run build and refresh.');
+      window.RelayM0Canvas.mountStudio(host,canvasEntry());
       status.textContent='';
     }else{
       window.RelayM0Canvas.mount(host);
