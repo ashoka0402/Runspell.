@@ -15,14 +15,16 @@ This walkthrough uses a single `output.return` action with synthetic data. It re
   "workspaceId": "fixture_workspace",
   "name": "First workflow",
   "triggers": [{ "id": "manual", "type": "manual" }],
-  "nodes": [{
-    "id": "return",
-    "label": "Return result",
-    "actionType": "output.return",
-    "actionVersion": 1,
-    "config": {},
-    "inputs": { "data": { "kind": "literal", "value": { "ok": true } } }
-  }],
+  "nodes": [
+    {
+      "id": "return",
+      "label": "Return result",
+      "actionType": "output.return",
+      "actionVersion": 1,
+      "config": {},
+      "inputs": { "data": { "kind": "literal", "value": { "ok": true } } }
+    }
+  ],
   "edges": [],
   "budget": { "maxSteps": 2, "maxDurationSeconds": 60, "maxCostUsd": 1 }
 }
